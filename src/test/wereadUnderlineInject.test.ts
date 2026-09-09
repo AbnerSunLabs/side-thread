@@ -16,7 +16,9 @@ describe("weread underline inject", () => {
     const out = injectUnderlines(html, [
       { range: `${start}-${start + 5}`, count: 3, type: 1 },
     ]);
-    assert.ok(out.includes('<span class="hot-underline" data-range="3-8">hello</span>'));
+    assert.ok(
+      out.includes('<span class="hot-underline" data-range="3-8">hello</span>'),
+    );
     assert.equal(plainText(out), "hello world");
   });
 
@@ -82,6 +84,36 @@ describe("weread underline inject", () => {
     assert.equal(plainText(out), "abcdefghij");
     assert.equal(out.match(/class="hot-underline"/g)?.length, 1);
     assert.ok(out.includes('data-range="3-10"'));
+  });
+
+  it("adds own-mark class for personal highlighter ranges", () => {
+    const html = "<p>hello world</p>";
+    const start = html.indexOf("hello");
+    const out = injectUnderlines(html, [
+      { range: `${start}-${start + 5}`, count: 1, type: 1, ownMark: true },
+    ]);
+    assert.ok(
+      out.includes(
+        '<span class="hot-underline own-mark" data-range="3-8">hello</span>',
+      ),
+    );
+  });
+
+  it("paints own-mark on the wider span when a mark overlaps a thought range", () => {
+    const html = "<p>abcdefghij</p>";
+    const out = injectUnderlines(html, [
+      { range: "3-10", count: 12, type: 1 },
+      {
+        range: "5-8",
+        count: 1,
+        type: 1,
+        ownMark: true,
+        bookmarkId: "bm1",
+      },
+    ]);
+    assert.equal(out.match(/class="hot-underline own-mark"/g)?.length, 1);
+    assert.ok(out.includes('data-range="3-10"'));
+    assert.ok(out.includes('data-bookmark-id="bm1"'));
   });
 
   it("ignores malformed ranges", () => {

@@ -28,7 +28,16 @@ import {
   parseThoughtRequestId,
   ThoughtVisibility,
 } from "core-weread/wereadThoughts";
-import { mergeUnderlineRanges, reviewRangesForClickedUnderline, sameChapterUid } from "core-weread/wereadBookmarks";
+import {
+  applyIncomingUnderlines,
+  findOwnMarkOverlappingRange,
+  mergeUnderlineRanges,
+  reviewRangesForClickedUnderline,
+  sameChapterUid,
+  stripOwnMark,
+  normalizeBookmarkId,
+  type UnderlineLike,
+} from "core-weread/wereadBookmarks";
 import {
   displayedThoughtHtml,
   prepareThoughtRangeHtml,
@@ -77,11 +86,7 @@ interface Thought {
   liked: boolean;
 }
 
-interface Underline {
-  range: string;
-  count: number;
-  type: number;
-}
+type Underline = UnderlineLike;
 
 function thoughtFromAddResult(
   payload: unknown,
@@ -114,6 +119,18 @@ function thoughtFromAddResult(
     liked: false,
     likeCount: 0,
   };
+}
+
+function bookmarkIdFromPayload(payload: unknown): string | undefined {
+  if (!payload || typeof payload !== "object") return undefined;
+  const row = payload as {
+    bookmarkId?: unknown;
+    data?: { bookmarkId?: unknown };
+  };
+  return (
+    normalizeBookmarkId(row.bookmarkId) ??
+    normalizeBookmarkId(row.data?.bookmarkId)
+  );
 }
 
 function parseChapterIdx(value: unknown): number | undefined {
@@ -242,6 +259,7 @@ const App: React.FC = () => {
   const [bestThoughtsLoading, setBestThoughtsLoading] = useState(false);
   const [likingId, setLikingId] = useState<string | null>(null);
   const [thoughtSubmitting, setThoughtSubmitting] = useState(false);
+  const [underlineSubmitting, setUnderlineSubmitting] = useState(false);
   const [currentRange, setCurrentRange] = useState("");
   const [composerEpoch, setComposerEpoch] = useState(0);
   const [underlineComposerOpen, setUnderlineComposerOpen] = useState(false);
@@ -290,7 +308,9 @@ const App: React.FC = () => {
     previous: { likeCount: number; liked: boolean };
   } | null>(null);
   const thoughtSubmittingRef = useRef(false);
+  const underlineSubmittingRef = useRef(false);
   const thoughtRequestIdRef = useRef(0);
+  const underlineRequestIdRef = useRef(0);
   const likeInFlightRef = useRef(false);
   const currentRangeRef = useRef("");
   const underlinesRef = useRef<Underline[]>([]);
@@ -308,6 +328,16 @@ const App: React.FC = () => {
     source: "underline" | "selection";
     requestId: number;
   } | null>(null);
+  const pendingUnderlineRef = useRef<{
+    range: string;
+    chapterUid: number;
+    requestId: number;
+  } | null>(null);
+  const pendingRemoveRef = useRef<{
+    bookmarkId: string;
+    requestId: number;
+  } | null>(null);
+  const removedBookmarkIdsRef = useRef(new Set<string>());
   const pendingTocScrollRef = useRef<{
     title: string;
     anchor?: string;
@@ -372,7 +402,13 @@ const App: React.FC = () => {
             payload.underlines?.length,
             payload.underlines,
           );
-          setUnderlines(payload.underlines || []);
+          setUnderlines(list =>
+            applyIncomingUnderlines(
+              payload.underlines || [],
+              list,
+              removedBookmarkIdsRef.current,
+            ),
+          );
           break;
         }
         case "WEREAD_BEST_THOUGHTS_DATA": {
@@ -572,6 +608,73 @@ const App: React.FC = () => {
           }
           break;
         }
+        case "WEREAD_ADD_UNDERLINE_RESULT": {
+          const pending = pendingUnderlineRef.current;
+          if (!isMatchingThoughtRequest(pending?.requestId, payload)) {
+            break;
+          }
+          pendingUnderlineRef.current = null;
+          underlineSubmittingRef.current = false;
+          setUnderlineSubmitting(false);
+          if (!pending) {
+            break;
+          }
+          const bookmarkId = bookmarkIdFromPayload(payload);
+          if (bookmarkId) {
+            removedBookmarkIdsRef.current.delete(bookmarkId);
+          }
+          if (sameChapterUid(pending.chapterUid, currentChapterUidRef.current)) {
+            setUnderlines(list =>
+              mergeUnderlineRanges(list, [], [
+                { range: pending.range, bookmarkId },
+              ]),
+            );
+          }
+          message.success("划线成功");
+          setSelectionPos(null);
+          setSelectionComposerOpen(false);
+          setSelectionRange("");
+          selectionOffsetsRef.current = null;
+          window.getSelection()?.removeAllRanges();
+          const book = currentBookRef.current;
+          const chapterUid = currentChapterUidRef.current;
+          if (book && chapterUid != null) {
+            vscode.postMessage({
+              command: "WEREAD_GET_UNDERLINES",
+              payload: { bookId: book.bookId, chapterUid },
+            });
+          }
+          break;
+        }
+        case "WEREAD_REMOVE_UNDERLINE_RESULT": {
+          const pending = pendingRemoveRef.current;
+          if (!isMatchingThoughtRequest(pending?.requestId, payload)) {
+            break;
+          }
+          pendingRemoveRef.current = null;
+          underlineSubmittingRef.current = false;
+          setUnderlineSubmitting(false);
+          if (!pending) {
+            break;
+          }
+          removedBookmarkIdsRef.current.add(pending.bookmarkId);
+          setUnderlines(list => stripOwnMark(list, pending.bookmarkId));
+          message.success("已取消划线");
+          setSelectionPos(null);
+          setSelectionComposerOpen(false);
+          setSelectionRange("");
+          selectionOffsetsRef.current = null;
+          window.getSelection()?.removeAllRanges();
+          const book = currentBookRef.current;
+          const chapterUid = currentChapterUidRef.current;
+          if (book && chapterUid != null) {
+            vscode.postMessage({
+              command: "WEREAD_GET_UNDERLINES",
+              payload: { bookId: book.bookId, chapterUid },
+            });
+          }
+          break;
+        }
         case "WEREAD_ERROR": {
           const sourceCommand =
             payload && typeof payload === "object"
@@ -608,6 +711,30 @@ const App: React.FC = () => {
               pendingAddRef.current = null;
               thoughtSubmittingRef.current = false;
               setThoughtSubmitting(false);
+            }
+          } else if (sourceCommand === "WEREAD_ADD_UNDERLINE") {
+            const pending = pendingUnderlineRef.current;
+            const incomingId = parseThoughtRequestId(payload);
+            if (
+              pending &&
+              (incomingId == null ||
+                isMatchingThoughtRequest(pending.requestId, payload))
+            ) {
+              pendingUnderlineRef.current = null;
+              underlineSubmittingRef.current = false;
+              setUnderlineSubmitting(false);
+            }
+          } else if (sourceCommand === "WEREAD_REMOVE_UNDERLINE") {
+            const pending = pendingRemoveRef.current;
+            const incomingId = parseThoughtRequestId(payload);
+            if (
+              pending &&
+              (incomingId == null ||
+                isMatchingThoughtRequest(pending.requestId, payload))
+            ) {
+              pendingRemoveRef.current = null;
+              underlineSubmittingRef.current = false;
+              setUnderlineSubmitting(false);
             }
           } else if (!sourceCommand && thoughtSubmittingRef.current) {
             thoughtSubmittingRef.current = false;
@@ -670,6 +797,11 @@ const App: React.FC = () => {
     setSelectionComposerOpen(false);
     setSelectionRange("");
     selectionOffsetsRef.current = null;
+    underlineSubmittingRef.current = false;
+    setUnderlineSubmitting(false);
+    pendingUnderlineRef.current = null;
+    pendingRemoveRef.current = null;
+    removedBookmarkIdsRef.current = new Set();
     const chapter = chapters[idx];
     currentChapterUidRef.current = chapter.chapterUid;
 
@@ -702,6 +834,12 @@ const App: React.FC = () => {
         setFootnoteText(note);
         setFootnoteVisible(true);
       }
+      return;
+    }
+
+    // 有选区时让 mouseup 的选区菜单接手，不要打开想法面板
+    const liveSelection = window.getSelection();
+    if (liveSelection && !liveSelection.isCollapsed) {
       return;
     }
 
@@ -861,11 +999,60 @@ const App: React.FC = () => {
     });
   };
 
-  const handleContentMouseUp = (e: React.MouseEvent) => {
-    const target = e.target as HTMLElement;
-    if (target.closest(".hot-underline")) {
+  const handleAddSelectionUnderline = () => {
+    if (!currentBook || !catalog[currentChapterIdx] || !chapterContent) return;
+    if (underlineSubmittingRef.current) return;
+    const offsets = selectionOffsetsRef.current;
+    if (!offsets) {
+      message.warning("无法定位这段原文，请换选一段");
       return;
     }
+    const range = resolveChapterThoughtRange(chapterContent, offsets);
+    if (!range) {
+      message.warning("无法定位这段原文，请换选一段");
+      return;
+    }
+    const markText = offsets.text.trim();
+    if (!markText) {
+      message.warning("无法定位这段原文，请换选一段");
+      return;
+    }
+    const requestId = underlineRequestIdRef.current + 1;
+    underlineRequestIdRef.current = requestId;
+    pendingUnderlineRef.current = {
+      range,
+      chapterUid: catalog[currentChapterIdx].chapterUid,
+      requestId,
+    };
+    underlineSubmittingRef.current = true;
+    setUnderlineSubmitting(true);
+    vscode.postMessage({
+      command: "WEREAD_ADD_UNDERLINE",
+      payload: {
+        bookId: currentBook.bookId,
+        chapterUid: catalog[currentChapterIdx].chapterUid,
+        chapterIdx: parseChapterIdx(catalog[currentChapterIdx].chapterIdx),
+        range,
+        markText,
+        requestId,
+      },
+    });
+  };
+
+  const handleRemoveUnderline = (bookmarkId: string) => {
+    if (!bookmarkId || underlineSubmittingRef.current) return;
+    const requestId = underlineRequestIdRef.current + 1;
+    underlineRequestIdRef.current = requestId;
+    pendingRemoveRef.current = { bookmarkId, requestId };
+    underlineSubmittingRef.current = true;
+    setUnderlineSubmitting(true);
+    vscode.postMessage({
+      command: "WEREAD_REMOVE_UNDERLINE",
+      payload: { bookmarkId, requestId },
+    });
+  };
+
+  const handleContentMouseUp = (_e: React.MouseEvent) => {
     const selection = window.getSelection();
     const root = document.querySelector(".xhtml-content") as HTMLElement | null;
     const offsets =
@@ -878,11 +1065,14 @@ const App: React.FC = () => {
       }
       return;
     }
+    const range = chapterContent
+      ? resolveChapterThoughtRange(chapterContent, offsets)
+      : undefined;
     const rect = selection.getRangeAt(0).getBoundingClientRect();
     selectionOffsetsRef.current = offsets;
     setSelectionPos({ top: rect.bottom + 4, left: rect.left });
     setSelectionComposerOpen(false);
-    setSelectionRange("");
+    setSelectionRange(range ?? "");
   };
 
   const handleContentMouseOver = (e: React.MouseEvent) => {
@@ -1206,6 +1396,26 @@ const App: React.FC = () => {
                               写想法
                             </Button>
                           )}
+                          {findOwnMarkOverlappingRange(
+                            underlines,
+                            currentRange,
+                          ) ? (
+                            <Button
+                              size="small"
+                              loading={underlineSubmitting}
+                              onClick={() => {
+                                const mark = findOwnMarkOverlappingRange(
+                                  underlines,
+                                  currentRange,
+                                );
+                                if (mark?.bookmarkId) {
+                                  handleRemoveUnderline(mark.bookmarkId);
+                                }
+                              }}
+                            >
+                              取消划线
+                            </Button>
+                          ) : null}
                         </div>
                       </>
                     )}
@@ -1292,42 +1502,64 @@ const App: React.FC = () => {
       </Popover>
 
       {selectionPos && (
-        <Popover
-          open={selectionComposerOpen}
-          overlayClassName="thought-popover"
-          onOpenChange={visible => {
-            if (!visible) {
-              setSelectionComposerOpen(false);
-            }
+        <div
+          className="selection-bar"
+          style={{
+            top: selectionPos.top,
+            left: selectionPos.left,
           }}
-          trigger="click"
-          placement="bottomLeft"
-          content={
-            selectionRange ? (
-              <div className="thought-panel">
-                <ThoughtComposer
-                  key={`${selectionRange}-${selectionEpoch}`}
-                  submitting={thoughtSubmitting}
-                  onSubmit={handleSubmitSelectionThought}
-                />
-              </div>
-            ) : null
-          }
         >
           <Button
             size="small"
-            style={{
-              position: "fixed",
-              top: selectionPos.top,
-              left: selectionPos.left,
-              zIndex: 10000,
-            }}
+            loading={underlineSubmitting}
             onMouseDown={e => e.preventDefault()}
-            onClick={handleOpenSelectionComposer}
+            onClick={() => {
+              const mark = findOwnMarkOverlappingRange(
+                underlines,
+                selectionRange,
+              );
+              if (mark?.bookmarkId) {
+                handleRemoveUnderline(mark.bookmarkId);
+                return;
+              }
+              handleAddSelectionUnderline();
+            }}
           >
-            写想法
+            {findOwnMarkOverlappingRange(underlines, selectionRange)
+              ? "取消划线"
+              : "划线"}
           </Button>
-        </Popover>
+          <Popover
+            open={selectionComposerOpen}
+            overlayClassName="thought-popover"
+            onOpenChange={visible => {
+              if (!visible) {
+                setSelectionComposerOpen(false);
+              }
+            }}
+            trigger="click"
+            placement="bottomLeft"
+            content={
+              selectionRange ? (
+                <div className="thought-panel">
+                  <ThoughtComposer
+                    key={`${selectionRange}-${selectionEpoch}`}
+                    submitting={thoughtSubmitting}
+                    onSubmit={handleSubmitSelectionThought}
+                  />
+                </div>
+              ) : null
+            }
+          >
+            <Button
+              size="small"
+              onMouseDown={e => e.preventDefault()}
+              onClick={handleOpenSelectionComposer}
+            >
+              写想法
+            </Button>
+          </Popover>
+        </div>
       )}
 
       <Drawer

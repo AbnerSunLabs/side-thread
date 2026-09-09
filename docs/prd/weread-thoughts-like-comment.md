@@ -32,7 +32,7 @@
 
 ### 4.2 选中正文
 
-选中非空文本后出现「写想法」。`range` 按与 `.xhtml-content` 相同的展示 HTML（strip / TXT 包 `<p>`，注入热门划线 span 之前）计算文本偏移，再映射回未 strip 原文下标，与官方热门划线同一套坐标；算不出则不发送。官方划选写想法只打 `/web/review/add`（`type=1`，自带 `range`），**不**另打划线接口；正文划线由阅读器按官方三路 range 合并后画出。
+选中非空文本后出现「划线」和「写想法」。`range` 按与 `.xhtml-content` 相同的展示 HTML（strip / TXT 包 `<p>`，注入热门划线 span 之前）计算文本偏移，再映射回未 strip 原文下标，与官方热门划线同一套坐标；算不出则不发送。官方划选写想法只打 `/web/review/add`（`type=1`，自带 `range`），**不**另打划线接口。只划线走官方 `/web/book/addBookmark`。正文划线由阅读器按官方三路 range 合并后画出；自己的划线为背景色，热门仍为虚线。取消划线走官方 `/web/book/removeBookmark`（仅 `bookmarkId`），不删想法。
 
 ### 4.3 可见范围
 
@@ -44,7 +44,7 @@
 
 ## 5. 非目标
 
-整本书评、改/删已有想法、只划线不写想法、列表可见范围徽章、新依赖。详见设计文档。写想法走 `/web/review/add`，划线来自想法自带 `range`。
+整本书评、改/删已有想法、改色、列表可见范围徽章、新依赖。详见设计文档。写想法走 `/web/review/add`，不另打划线接口。只划线 / 取消划线见 [选区划线设计](../superpowers/specs/2026-09-09-weread-selection-underline-design.md)。
 
 ## 6. 验收标准
 

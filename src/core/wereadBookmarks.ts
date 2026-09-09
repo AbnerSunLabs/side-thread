@@ -2,7 +2,27 @@ export type UnderlineLike = {
   range: string;
   count: number;
   type: number;
+  /** 官方马克笔（style=1）的我的划线，阅读器用背景色 */
+  ownMark?: boolean;
+  bookmarkId?: string;
+  /** 仅来自 bookmarklist、不是热门/想法那条 range */
+  fromBookmark?: boolean;
 };
+
+export type OwnBookmarkMark = {
+  range: string;
+  bookmarkId?: string;
+  fromBookmark?: boolean;
+};
+
+export function normalizeBookmarkId(value: unknown): string | undefined {
+  if (typeof value === "string" && value) return value;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const id = String(value);
+    return id ? id : undefined;
+  }
+  return undefined;
+}
 
 export function isUnderlineRange(range: unknown): range is string {
   if (typeof range !== "string" || !range) return false;
@@ -52,6 +72,31 @@ export function ownBookmarkRangesForChapter(
   return ranges;
 }
 
+export function ownBookmarkMarksForChapter(
+  bookmarkList: unknown,
+  chapterUid: number | string,
+): OwnBookmarkMark[] {
+  if (!bookmarkList || typeof bookmarkList !== "object") return [];
+  const updated = (bookmarkList as { updated?: unknown }).updated;
+  if (!Array.isArray(updated)) return [];
+  const marks: OwnBookmarkMark[] = [];
+  for (const item of updated) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as {
+      chapterUid?: unknown;
+      range?: unknown;
+      type?: unknown;
+      bookmarkId?: unknown;
+    };
+    if (!sameChapterUid(row.chapterUid, chapterUid)) continue;
+    if (row.type != null && Number(row.type) !== 1) continue;
+    if (!isUnderlineRange(row.range)) continue;
+    const bookmarkId = normalizeBookmarkId(row.bookmarkId);
+    marks.push({ range: row.range, bookmarkId });
+  }
+  return marks;
+}
+
 /**
  * 从「我的想法」列表里取本章的 range。
  * 官方划选写想法只调 /web/review/add，不会另建 bookmark，
@@ -83,18 +128,181 @@ export function ownThoughtRangesForChapter(
   return ranges;
 }
 
+function asMark(entry: string | OwnBookmarkMark): OwnBookmarkMark | null {
+  if (typeof entry === "string") {
+    return isUnderlineRange(entry) ? { range: entry } : null;
+  }
+  if (!entry || !isUnderlineRange(entry.range)) return null;
+  return entry;
+}
+
 export function mergeUnderlineRanges(
   hot: UnderlineLike[],
   ownRanges: string[],
+  markRanges: Array<string | OwnBookmarkMark> = [],
 ): UnderlineLike[] {
-  const seen = new Set(hot.map(item => item.range));
-  const extra: UnderlineLike[] = [];
+  const items: UnderlineLike[] = hot.map(item => ({ ...item }));
+  const indexByRange = new Map<string, number>();
+  items.forEach((item, index) => {
+    if (isUnderlineRange(item.range)) indexByRange.set(item.range, index);
+  });
+
+  const upsert = (range: string, patch: Partial<UnderlineLike>) => {
+    const existing = indexByRange.get(range);
+    if (existing != null) {
+      items[existing] = { ...items[existing], ...patch };
+      return;
+    }
+    indexByRange.set(range, items.length);
+    items.push({ range, count: 1, type: 1, ...patch });
+  };
+
   for (const range of ownRanges) {
-    if (!isUnderlineRange(range) || seen.has(range)) continue;
-    seen.add(range);
-    extra.push({ range, count: 1, type: 1 });
+    if (!isUnderlineRange(range) || indexByRange.has(range)) continue;
+    upsert(range, {});
   }
-  return extra.length ? [...hot, ...extra] : hot;
+  for (const entry of markRanges) {
+    const mark = asMark(entry);
+    if (!mark) continue;
+    const existing = indexByRange.get(mark.range);
+    if (existing != null) {
+      upsert(mark.range, {
+        ownMark: true,
+        ...(mark.bookmarkId ? { bookmarkId: mark.bookmarkId } : {}),
+      });
+      continue;
+    }
+    upsert(mark.range, {
+      ownMark: true,
+      fromBookmark: true,
+      ...(mark.bookmarkId ? { bookmarkId: mark.bookmarkId } : {}),
+    });
+  }
+  return items;
+}
+
+/** 刷新本章划线时，bookmarklist 失败也不要丢掉刚划上的马克笔 */
+export function retainOwnMarks(
+  incoming: UnderlineLike[],
+  previous: UnderlineLike[],
+): UnderlineLike[] {
+  const marks = previous
+    .filter(item => item.ownMark)
+    .map(item => ({
+      range: item.range,
+      bookmarkId: item.bookmarkId,
+      fromBookmark: item.fromBookmark,
+    }));
+  return mergeUnderlineRanges(incoming, [], marks);
+}
+
+/** 取消划线后刷新 bookmarklist 可能仍带回旧 mark，不能再 retain */
+export function applyIncomingUnderlines(
+  incoming: UnderlineLike[],
+  previous: UnderlineLike[],
+  removedBookmarkIds: ReadonlySet<string>,
+): UnderlineLike[] {
+  let next = retainOwnMarks(incoming, previous);
+  for (const id of removedBookmarkIds) {
+    next = stripOwnMark(next, id);
+  }
+  return next;
+}
+
+export function findOwnMarkOverlappingRange(
+  underlines: UnderlineLike[],
+  range: string,
+): UnderlineLike | undefined {
+  return underlines.find(
+    item => item.ownMark && item.bookmarkId && rangesOverlap(item.range, range),
+  );
+}
+
+export function stripOwnMark(
+  underlines: UnderlineLike[],
+  bookmarkId: string,
+): UnderlineLike[] {
+  const next: UnderlineLike[] = [];
+  for (const item of underlines) {
+    if (item.bookmarkId !== bookmarkId) {
+      next.push(item);
+      continue;
+    }
+    if (item.fromBookmark) continue;
+    next.push({
+      range: item.range,
+      count: item.count,
+      type: item.type,
+    });
+  }
+  return next;
+}
+
+export type RemoveUnderlinePayload = {
+  bookmarkId: string;
+};
+
+export function assertRemoveUnderlinePayload(payload: unknown): {
+  bookmarkId: string;
+} {
+  if (!payload || typeof payload !== "object") {
+    throw new Error("取消划线参数无效");
+  }
+  const bookmarkId = (payload as { bookmarkId?: unknown }).bookmarkId;
+  if (typeof bookmarkId !== "string" || !bookmarkId) {
+    throw new Error("取消划线参数无效");
+  }
+  return { bookmarkId };
+}
+
+export type AddUnderlinePayload = {
+  bookId: string;
+  chapterUid: number;
+  chapterIdx?: number;
+  bookVersion?: number;
+  range: string;
+  markText: string;
+};
+
+export function assertAddUnderlinePayload(payload: unknown): AddUnderlinePayload {
+  if (!payload || typeof payload !== "object") {
+    throw new Error("划线参数无效");
+  }
+  const row = payload as Record<string, unknown>;
+  const { bookId, chapterUid, range, markText, chapterIdx, bookVersion } = row;
+  if (
+    typeof bookId !== "string" ||
+    !bookId ||
+    typeof chapterUid !== "number" ||
+    !Number.isFinite(chapterUid) ||
+    !isUnderlineRange(range) ||
+    typeof markText !== "string"
+  ) {
+    throw new Error("划线参数无效");
+  }
+  const trimmed = markText.trim();
+  if (!trimmed) {
+    throw new Error("划线参数无效");
+  }
+  const result: AddUnderlinePayload = {
+    bookId,
+    chapterUid,
+    range,
+    markText: trimmed,
+  };
+  if (chapterIdx !== undefined) {
+    if (typeof chapterIdx !== "number" || !Number.isFinite(chapterIdx)) {
+      throw new Error("划线参数无效");
+    }
+    result.chapterIdx = chapterIdx;
+  }
+  if (bookVersion !== undefined) {
+    if (typeof bookVersion !== "number" || !Number.isFinite(bookVersion)) {
+      throw new Error("划线参数无效");
+    }
+    result.bookVersion = bookVersion;
+  }
+  return result;
 }
 
 /** 点划线拉想法：自己的 range 可能和热门 range 不完全相同，要一起问 readReviews */

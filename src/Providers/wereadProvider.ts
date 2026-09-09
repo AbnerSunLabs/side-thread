@@ -8,6 +8,8 @@ import {
   web_book_getProgress,
   web_book_read_init,
   web_book_read,
+  web_book_addBookmark,
+  web_book_removeBookmark,
   web_book_bookmarklist,
   web_book_underlines,
   web_book_readReviews,
@@ -19,8 +21,10 @@ import {
 } from "../api/weread/api/review";
 import { setConfigByKey } from "../core/config";
 import {
+  assertAddUnderlinePayload,
+  assertRemoveUnderlinePayload,
   mergeUnderlineRanges,
-  ownBookmarkRangesForChapter,
+  ownBookmarkMarksForChapter,
   ownThoughtRangesForChapter,
 } from "../core/wereadBookmarks";
 import {
@@ -242,11 +246,11 @@ export class WereadProvider extends BaseWebviewProvider {
             this.client
               .execute(web_book_bookmarklist, bookId)
               .then(bookmarks =>
-                ownBookmarkRangesForChapter(bookmarks, chapterUid),
+                ownBookmarkMarksForChapter(bookmarks, chapterUid),
               )
               .catch(error => {
                 this.wereadLog("warn", "拉取我的划线失败，仅展示热门划线", error);
-                return [] as string[];
+                return [];
               }),
             this.client
               .execute(web_review_list_mine_notes, bookId)
@@ -259,10 +263,7 @@ export class WereadProvider extends BaseWebviewProvider {
           const hot = Array.isArray(result?.underlines)
             ? result.underlines
             : [];
-          const merged = mergeUnderlineRanges(hot, [
-            ...ownBookmarks,
-            ...ownThoughts,
-          ]);
+          const merged = mergeUnderlineRanges(hot, ownThoughts, ownBookmarks);
           this.wereadLog("info", "章节划线已合并", {
             chapterUid,
             hot: hot.length,
@@ -345,6 +346,40 @@ export class WereadProvider extends BaseWebviewProvider {
               result && typeof result === "object"
                 ? { ...result, requestId }
                 : { requestId },
+          });
+          break;
+        }
+
+        case "WEREAD_ADD_UNDERLINE": {
+          const input = assertAddUnderlinePayload(payload);
+          const requestId = parseThoughtRequestId(payload);
+          const result = await this.client.execute(
+            web_book_addBookmark,
+            input,
+          );
+          webviewView.webview.postMessage({
+            command: "WEREAD_ADD_UNDERLINE_RESULT",
+            payload:
+              result && typeof result === "object"
+                ? { ...result, requestId }
+                : { requestId },
+          });
+          break;
+        }
+
+        case "WEREAD_REMOVE_UNDERLINE": {
+          const { bookmarkId } = assertRemoveUnderlinePayload(payload);
+          const requestId = parseThoughtRequestId(payload);
+          const result = await this.client.execute(
+            web_book_removeBookmark,
+            bookmarkId,
+          );
+          webviewView.webview.postMessage({
+            command: "WEREAD_REMOVE_UNDERLINE_RESULT",
+            payload:
+              result && typeof result === "object"
+                ? { ...result, bookmarkId, requestId }
+                : { bookmarkId, requestId },
           });
           break;
         }

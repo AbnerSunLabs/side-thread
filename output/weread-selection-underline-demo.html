@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>选区划线 · UI 预览</title>
+    <style>
+      :root {
+        --app-font-size: 14px;
+        --reader-font-size: 16px;
+        --vscode-editor-background: #1a1c22;
+        --vscode-editor-foreground: #abb2bf;
+        --vscode-foreground: #c7ccd6;
+        --vscode-descriptionForeground: #abb2bf;
+        --vscode-button-background: #404754;
+        --vscode-button-hoverBackground: #4d5563;
+        --vscode-button-foreground: #f8fafd;
+        --vscode-button-secondaryBackground: #30333d;
+        --vscode-button-secondaryForeground: #c0bdbd;
+        --vscode-widget-border: #23252c;
+        --page-bg: #12141a;
+        --frame: #23252c;
+        --ant-radius: 6px;
+        --ant-radius-lg: 8px;
+        --ant-shadow:
+          0 6px 16px 0 rgba(0, 0, 0, 0.32), 0 3px 6px -4px rgba(0, 0, 0, 0.48),
+          0 9px 28px 8px rgba(0, 0, 0, 0.2);
+        --ant-font:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, "Noto Sans SC", "PingFang SC", sans-serif;
+        /* 官方划线 style=1（马克笔）+ colorStyle=5（WR_YELLOW）在插件里的示意色 */
+        --own-mark-bg: color-mix(in srgb, #e8c547 42%, transparent);
+      }
+
+      html[data-theme="light"] {
+        --vscode-editor-background: #ffffff;
+        --vscode-editor-foreground: #000000e0;
+        --vscode-foreground: #000000e0;
+        --vscode-descriptionForeground: #00000073;
+        --vscode-button-background: #007acc;
+        --vscode-button-hoverBackground: #0062a3;
+        --vscode-button-foreground: #ffffff;
+        --vscode-button-secondaryBackground: #e8e8e8;
+        --vscode-button-secondaryForeground: #333333;
+        --vscode-widget-border: #d9d9d9;
+        --page-bg: #f5f5f5;
+        --frame: #d9d9d9;
+        --ant-shadow:
+          0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12),
+          0 9px 28px 8px rgba(0, 0, 0, 0.05);
+        --own-mark-bg: color-mix(in srgb, #e8c547 55%, transparent);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--page-bg);
+        color: var(--vscode-foreground);
+        font-family: var(--ant-font);
+        font-size: 14px;
+      }
+
+      .stage {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 28px 20px 64px;
+      }
+
+      .toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 16px;
+        color: var(--vscode-descriptionForeground);
+        font-size: 13px;
+      }
+
+      .theme-btn {
+        font: inherit;
+        font-size: 12px;
+        padding: 4px 10px;
+        border-radius: var(--ant-radius);
+        border: 1px solid var(--frame);
+        background: var(--vscode-button-secondaryBackground);
+        color: var(--vscode-button-secondaryForeground);
+        cursor: pointer;
+      }
+
+      .sidebar {
+        background: var(--vscode-editor-background);
+        border: 1px solid var(--frame);
+        border-radius: var(--ant-radius-lg);
+        min-height: 420px;
+        padding: 20px 20px 48px;
+        position: relative;
+      }
+
+      .chapter {
+        font-family: "Songti SC", "Noto Serif SC", "Songti TC", serif;
+        font-size: var(--reader-font-size);
+        line-height: 1.85;
+        color: var(--vscode-editor-foreground);
+        max-width: 36em;
+      }
+
+      .hot-underline {
+        border-bottom: 1px dashed
+          color-mix(in srgb, var(--vscode-editor-foreground) 40%, transparent);
+        cursor: pointer;
+        padding-bottom: 1px;
+      }
+
+      .own-mark {
+        background: var(--own-mark-bg);
+        border-radius: 2px;
+        box-decoration-break: clone;
+        -webkit-box-decoration-break: clone;
+      }
+
+      .selection-bar {
+        position: fixed;
+        z-index: 20;
+        display: none;
+        gap: 0;
+        padding: 2px;
+        border-radius: var(--ant-radius);
+        background: var(--vscode-editor-background);
+        box-shadow: var(--ant-shadow);
+        border: 1px solid var(--vscode-widget-border);
+      }
+
+      .selection-bar.visible {
+        display: flex;
+      }
+
+      .selection-bar button {
+        font-family: var(--ant-font);
+        font-size: 12px;
+        line-height: 22px;
+        height: 24px;
+        padding: 0 10px;
+        border: none;
+        background: transparent;
+        color: var(--vscode-foreground);
+        cursor: pointer;
+        border-radius: 4px;
+      }
+
+      .selection-bar button:hover {
+        background: var(--vscode-button-background);
+        color: var(--vscode-button-foreground);
+      }
+
+      .selection-bar button + button {
+        border-left: 1px solid var(--vscode-widget-border);
+        border-radius: 0 4px 4px 0;
+      }
+
+      .hint {
+        margin-top: 20px;
+        font-size: 12px;
+        color: var(--vscode-descriptionForeground);
+        line-height: 1.6;
+      }
+
+      .toast {
+        position: fixed;
+        bottom: 28px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 8px 14px;
+        border-radius: var(--ant-radius);
+        background: var(--vscode-editor-background);
+        border: 1px solid var(--frame);
+        box-shadow: var(--ant-shadow);
+        font-size: 13px;
+        display: none;
+      }
+
+      .compose {
+        display: none;
+        margin-top: 16px;
+        padding: 12px;
+        border-radius: var(--ant-radius-lg);
+        border: 1px solid var(--frame);
+        font-size: 13px;
+        color: var(--vscode-descriptionForeground);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="toolbar">
+        <span>选中正文 → 划线 / 写想法（Demo，不调接口）</span>
+        <button class="theme-btn" type="button" id="themeToggle">浅色</button>
+      </div>
+      <div class="sidebar">
+        <article class="chapter" id="chapter">
+          <p>
+            他后来才明白，所谓理解，往往不是把对方说服，而是自己愿意把一段话
+            <span class="hot-underline">慢慢读完</span>
+            。热门划线仍用虚线；自己划的线用背景色。
+          </p>
+          <p>
+            选中下面任意连续文字，菜单会出现在选区附近。点「划线」会给这段加上背景；点「写想法」只演示打开输入，本页不发请求。
+          </p>
+          <p>
+            读书时留下痕迹，是为了下次还能走回同一段路。不必每句话都划，选真正停下来的那几句即可。
+          </p>
+        </article>
+        <p class="hint" id="status">用鼠标拖选一段文字。</p>
+        <div class="compose" id="compose">
+          写想法输入框（现役 ThoughtComposer，本 Demo 只占位）
+        </div>
+      </div>
+    </div>
+
+    <div class="selection-bar" id="bar" role="toolbar" aria-label="选区操作">
+      <button type="button" id="underlineBtn">划线</button>
+      <button type="button" id="thoughtBtn">写想法</button>
+    </div>
+    <div class="toast" id="toast"></div>
+
+    <script>
+      const chapter = document.getElementById("chapter");
+      const bar = document.getElementById("bar");
+      const status = document.getElementById("status");
+      const compose = document.getElementById("compose");
+      const toast = document.getElementById("toast");
+      const themeToggle = document.getElementById("themeToggle");
+      let savedRange = null;
+
+      themeToggle.addEventListener("click", () => {
+        const light =
+          document.documentElement.getAttribute("data-theme") === "light";
+        if (light) {
+          document.documentElement.removeAttribute("data-theme");
+          themeToggle.textContent = "浅色";
+        } else {
+          document.documentElement.setAttribute("data-theme", "light");
+          themeToggle.textContent = "深色";
+        }
+      });
+
+      function hideBar() {
+        bar.classList.remove("visible");
+      }
+
+      function showToast(text) {
+        toast.textContent = text;
+        toast.style.display = "block";
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => {
+          toast.style.display = "none";
+        }, 1600);
+      }
+
+      function rangeInChapter(range) {
+        return range && chapter.contains(range.commonAncestorContainer);
+      }
+
+      document.addEventListener("mouseup", () => {
+        compose.style.display = "none";
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || !sel.rangeCount) {
+          hideBar();
+          savedRange = null;
+          return;
+        }
+        const range = sel.getRangeAt(0);
+        if (!rangeInChapter(range) || !sel.toString().trim()) {
+          hideBar();
+          savedRange = null;
+          return;
+        }
+        savedRange = range.cloneRange();
+        const rect = range.getBoundingClientRect();
+        bar.style.top = `${rect.bottom + 8}px`;
+        bar.style.left = `${rect.left}px`;
+        bar.classList.add("visible");
+        status.textContent = `已选：${sel.toString().trim().slice(0, 24)}${sel.toString().trim().length > 24 ? "…" : ""}`;
+      });
+
+      document
+        .getElementById("underlineBtn")
+        .addEventListener("mousedown", (e) => {
+          e.preventDefault();
+        });
+      document
+        .getElementById("thoughtBtn")
+        .addEventListener("mousedown", (e) => {
+          e.preventDefault();
+        });
+
+      document.getElementById("underlineBtn").addEventListener("click", () => {
+        if (!savedRange) return;
+        const mark = document.createElement("span");
+        mark.className = "own-mark";
+        try {
+          savedRange.surroundContents(mark);
+        } catch {
+          const frag = savedRange.extractContents();
+          mark.appendChild(frag);
+          savedRange.insertNode(mark);
+        }
+        window.getSelection()?.removeAllRanges();
+        hideBar();
+        savedRange = null;
+        status.textContent =
+          "已划线（Demo 仅本地背景；实现会打官方 addBookmark）。";
+        showToast("划线成功");
+      });
+
+      document.getElementById("thoughtBtn").addEventListener("click", () => {
+        compose.style.display = "block";
+        hideBar();
+        status.textContent = "写想法走现役流程，本 Demo 不改那一块。";
+      });
+    </script>
+  </body>
+</html>

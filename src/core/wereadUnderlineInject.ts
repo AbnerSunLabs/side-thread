@@ -78,6 +78,24 @@ export function pickNonOverlappingUnderlines(
   return picked.sort((a, b) => rangeStart(b.range) - rangeStart(a.range));
 }
 
+/** 重叠时仍画更宽 span，但把马克笔背景和 bookmarkId 带到留下的那条上。 */
+export function applyOverlappingOwnMarks(
+  picked: UnderlineLike[],
+  all: UnderlineLike[],
+): UnderlineLike[] {
+  const marks = all.filter(item => item.ownMark);
+  return picked.map(item => {
+    const hit = marks.find(mark => rangesOverlap(mark.range, item.range));
+    if (!hit) return item;
+    return {
+      ...item,
+      ownMark: true,
+      bookmarkId: item.bookmarkId || hit.bookmarkId,
+      fromBookmark: item.fromBookmark || hit.fromBookmark,
+    };
+  });
+}
+
 /** 按官方 range 坐标（未 strip 的原始 HTML 下标）注入划线 span。 */
 export function injectUnderlines(
   rawHtml: string,
@@ -85,7 +103,10 @@ export function injectUnderlines(
 ): string {
   if (!underlines.length) return rawHtml;
 
-  const sorted = pickNonOverlappingUnderlines(underlines);
+  const sorted = applyOverlappingOwnMarks(
+    pickNonOverlappingUnderlines(underlines),
+    underlines,
+  );
 
   let result = rawHtml;
   // 已接受区间的最小下标：从后往前插入，只要不重叠，先前插入就不会移动当前下标
@@ -106,7 +127,15 @@ export function injectUnderlines(
       const before = result.slice(0, segStart);
       const middle = result.slice(segStart, segEnd);
       const after = result.slice(segEnd);
-      result = `${before}<span class="hot-underline" data-range="${underline.range}">${middle}</span>${after}`;
+      const className = underline.ownMark
+        ? "hot-underline own-mark"
+        : "hot-underline";
+      const bookmarkAttr = underline.bookmarkId
+        ? ` data-bookmark-id="${String(underline.bookmarkId)
+            .replace(/&/g, "&amp;")
+            .replace(/"/g, "&quot;")}"`
+        : "";
+      result = `${before}<span class="${className}" data-range="${underline.range}"${bookmarkAttr}>${middle}</span>${after}`;
     }
   });
 

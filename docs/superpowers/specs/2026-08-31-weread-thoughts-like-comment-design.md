@@ -33,7 +33,7 @@ Webview 只发 `WEREAD_*` 消息，不直连微信读书。Host（`WereadProvide
 
 点划线（热门或自己的）：按官方 `handleClickRange`，先展示与该 range 相交的自己的想法，再拼 `/web/book/readReviews` 的热门想法。列表标题「想法 · n」，条目为 20px 头像、昵称、正文（相对头像缩进）、右下可点赞和数字。空列表文案「暂无想法」。默认不出现输入框；底部「写想法」，点开后才出现输入框。请求中该条点赞禁用。发送成功插入列表顶部并收起输入框。列表条目不打可见范围标签。
 
-选中正文：选区附近「写想法」，同一套 `ThoughtComposer`（textarea、官方四档、当前档文案、发送）。`range` 按展示 HTML（strip / TXT 包 `<p>`，注入划线 span 前）算文本偏移，再映射回未 strip 原文下标；算不出禁止发送并提示换选。成功后关掉工具条，toast。官方划选写想法只打 `/web/review/add`，划线由想法自带 `range` 渲染；阅读器按官方 `syncAllUserBookMark` 口径合并三路 range：热门划线、`bookmarklist`（我的划线）、`/web/review/list?listType=11&mine=1`（我的想法）。注入 `<span>` 时按标签边界逐段包裹。重叠 range 只留更宽的那条（通常是热门划线），点开时 `readReviews` 会带上与点击 range 相交的热门 range，避免只看到自己的想法。
+选中正文：选区附近「划线 | 写想法」。写想法仍是 `ThoughtComposer`（textarea、官方四档、当前档文案、发送）。`range` 按展示 HTML（strip / TXT 包 `<p>`，注入划线 span 前）算文本偏移，再映射回未 strip 原文下标；算不出禁止发送并提示换选。成功后关掉工具条，toast。官方划选写想法只打 `/web/review/add`，不另打划线接口。只划线（无想法）见 [2026-09-09-weread-selection-underline-design.md](./2026-09-09-weread-selection-underline-design.md)。阅读器按官方 `syncAllUserBookMark` 口径合并三路 range：热门划线、`bookmarklist`（我的划线，马克笔背景）、`/web/review/list?listType=11&mine=1`（我的想法，虚线）。注入 `<span>` 时按标签边界逐段包裹。重叠 range 只留更宽的那条（通常是热门划线），点开时 `readReviews` 会带上与点击 range 相交的热门 range，避免只看到自己的想法。
 
 可见范围：只在撰写控件上选择。默认「屏蔽好友」（`notVisibleToFriends`）。公开 / 关注 / 私密仍是 `{}` / `{ friendship: 1 }` / `{ isPrivate: 1 }`。禁止自造字段名或伴随划线接口。
 

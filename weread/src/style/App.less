@@ -267,6 +267,18 @@ body {
             border-bottom: 1px solid var(--vscode-textLink-activeForeground, #1890ff) !important;
           }
 
+          &.own-mark {
+            background: color-mix(in srgb, #e8c547 42%, transparent);
+            border-bottom: none !important;
+            border-radius: 2px;
+            box-decoration-break: clone;
+            -webkit-box-decoration-break: clone;
+
+            &:hover {
+              border-bottom: none !important;
+            }
+          }
+
           // 当鼠标悬浮在划线内的注释图标上时，强制压制下划线的高亮
           &.weread-underline-active-footnote {
             border-bottom: 1px dashed color-mix(in srgb, var(--vscode-editor-foreground) 40%, transparent) !important;
@@ -353,6 +365,34 @@ body {
 
 .ant-popover .ant-popover-inner {
   border-radius: 12px;
+}
+
+.selection-bar {
+  position: fixed;
+  z-index: 10000;
+  display: flex;
+  gap: 0;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--vscode-editor-background);
+  border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.28));
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24);
+
+  .ant-btn + .ant-popover-open,
+  .ant-btn + span {
+    margin-left: 0;
+  }
+
+  .ant-btn {
+    border: none;
+    box-shadow: none;
+  }
+
+  > .ant-btn + .ant-btn,
+  > .ant-btn + span .ant-btn {
+    border-left: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.28));
+    border-radius: 0;
+  }
 }
 
 .sidethread-float-backtop,

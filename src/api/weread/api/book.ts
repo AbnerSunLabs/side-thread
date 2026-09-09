@@ -2,6 +2,7 @@ import {get, postJSON} from "../utils/request";
 import {calcHash, currentTime, getAppId, sign, timestamp} from "../utils/index";
 import {chk, dH, dS, dT} from "../utils/decrypt";
 import {sha256} from "../utils/encode";
+import { normalizeBookmarkId } from "../../../core/wereadBookmarks";
 
 const UserAgentForWeb = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Safari/537.36";
 const WereadOrigin = "https://weread.qq.com";
@@ -195,6 +196,94 @@ export async function web_book_bookmarklist(bookId: string, cookie = "") {
     cookie: cookie,
   });
   return resp.json();
+}
+
+export type AddBookmarkInput = {
+  bookId: string;
+  chapterUid: number;
+  chapterIdx?: number;
+  bookVersion?: number;
+  range: string;
+  markText: string;
+};
+
+/** 官方网页划线：type=1、style=1 马克笔、colorStyle=5 黄；markText 走官方 Base64.encode */
+export function buildAddBookmarkBody(input: AddBookmarkInput) {
+  const body: Record<string, unknown> = {
+    bookId: input.bookId,
+    chapterUid: input.chapterUid,
+    range: input.range,
+    markText: Buffer.from(input.markText, "utf8").toString("base64"),
+    type: 1,
+    style: 1,
+    colorStyle: 5,
+  };
+  if (input.chapterIdx != null) {
+    body.chapterIdx = input.chapterIdx;
+  }
+  if (input.bookVersion != null) {
+    body.bookVersion = input.bookVersion;
+  }
+  return body;
+}
+
+export function assertBookmarkAddOk(data: any) {
+  const code = data?.errCode;
+  if (typeof code === "number" && code !== 0) {
+    throw new Error(String(data.errMsg || "划线失败，请重试"));
+  }
+  const succ = data?.succ ?? data?.data?.succ;
+  const succOk =
+    succ == null || succ === 1 || succ === true || succ === "1";
+  const bookmarkId = normalizeBookmarkId(
+    data?.bookmarkId ?? data?.data?.bookmarkId,
+  );
+  if (!succOk || !bookmarkId) {
+    throw new Error(String(data.errMsg || "划线失败，请重试"));
+  }
+  return { ...data, bookmarkId };
+}
+
+export async function web_book_addBookmark(
+  input: AddBookmarkInput,
+  cookie = "",
+) {
+  const resp = await postJSON(
+    "https://weread.qq.com/web/book/addBookmark",
+    buildAddBookmarkBody(input),
+    { cookie },
+  );
+  return assertBookmarkAddOk(await resp.json());
+}
+
+export function buildRemoveBookmarkBody(bookmarkId: string) {
+  return { bookmarkId };
+}
+
+export function assertBookmarkRemoveOk(data: any) {
+  const code = data?.errCode;
+  if (typeof code === "number" && code !== 0) {
+    throw new Error(String(data.errMsg || "取消划线失败，请重试"));
+  }
+  const succ = data?.succ ?? data?.data?.succ;
+  const succOk =
+    succ == null || succ === 1 || succ === true || succ === "1";
+  if (!succOk) {
+    throw new Error(String(data.errMsg || "取消划线失败，请重试"));
+  }
+  return data;
+}
+
+export async function web_book_removeBookmark(
+  bookmarkId: string,
+  cookie = "",
+) {
+  const resp = await postJSON(
+    "https://weread.qq.com/web/book/removeBookmark",
+    buildRemoveBookmarkBody(bookmarkId),
+    { cookie },
+  );
+  return assertBookmarkRemoveOk(await resp.json());
 }
 
 export async function web_book_chapter_e0(
