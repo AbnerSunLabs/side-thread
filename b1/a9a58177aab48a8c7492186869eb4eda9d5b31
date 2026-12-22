@@ -1,0 +1,29 @@
+CHANGELOG.md
+  s_5db1f1831d51bc::t_d0ab85e94bcae3 3-6
+src/test/wereadCatalog.test.ts
+  s_5db1f1831d51bc::t_c3b7ea15c7cc4b 113-116,127,132
+  s_5db1f1831d51bc::t_689319baa824a9 91-111,117-126,128-131,133-137
+  s_5db1f1831d51bc::t_e34d9f847f1478 112
+weread/src/App.tsx
+  s_5db1f1831d51bc::t_5b711ccff53545 1154-1155
+src/core/wereadCatalog.ts
+  s_5db1f1831d51bc::t_33e43b9b733acc 21-22,89-91,98,103,108
+  s_5db1f1831d51bc::t_e86be5bd825c18 96
+  s_5db1f1831d51bc::t_30c420ba98c92a 88,100,102,104-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.14",
+  "base_commit_sha": "b1a9a58177aab48a8c7492186869eb4eda9d5b31",
+  "prompts": {},
+  "sessions": {
+    "s_5db1f1831d51bc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29bac-700f-7330-ab0a-f2d8253d0736",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "AbnerSun <sunyujiejohn@sina.com>"
+    }
+  }
+}
