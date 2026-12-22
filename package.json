@@ -3,7 +3,7 @@
 	"name": "side-thread",
 	"displayName": "SideThread",
 	"description": "微信读书、小宇宙播客摸鱼插件",
-	"version": "17.10.0",
+	"version": "17.11.0",
 	"icon": "logo.png",
 	"engines": {
 		"vscode": "^1.80.0"
