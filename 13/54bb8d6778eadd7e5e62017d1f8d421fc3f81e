@@ -1,0 +1,25 @@
+xiaoyuzhou/package.json
+  s_5db1f1831d51bc::t_abc65cf67b02a4 4
+weread/package.json
+  s_5db1f1831d51bc::t_abc65cf67b02a4 4
+CHANGELOG.md
+  s_5db1f1831d51bc::t_abc65cf67b02a4 3,5-38
+package.json
+  s_5db1f1831d51bc::t_abc65cf67b02a4 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.14",
+  "base_commit_sha": "1354bb8d6778eadd7e5e62017d1f8d421fc3f81e",
+  "prompts": {},
+  "sessions": {
+    "s_5db1f1831d51bc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29bac-700f-7330-ab0a-f2d8253d0736",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "AbnerSun <sunyujiejohn@sina.com>"
+    }
+  }
+}
