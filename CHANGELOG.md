@@ -1,5 +1,9 @@
 # 更新历史
 
+## 待发布
+
+- 修复微信读书目录重复显示章标题或同一位置的小节。
+
 ## [17.10.0](https://github.com/AbnerSunLabs/side-thread/releases/tag/v17.10.0) (2026-08-14)
 
 ### ❤️ Code Refactoring | 代码重构

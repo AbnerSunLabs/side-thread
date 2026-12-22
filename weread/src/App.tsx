@@ -1151,8 +1151,8 @@ const App: React.FC = () => {
   const openTocRow = (row: CatalogTocRow) => {
     setCatalogVisible(false);
     pendingTocScrollRef.current =
-      row.kind === "anchor"
-        ? { title: row.title, anchor: row.anchor }
+      row.kind === "anchor" || row.anchor !== undefined
+        ? { title: row.title, anchor: row.anchor ?? undefined }
         : null;
     if (row.chapterIndex === currentChapterIdx) {
       requestAnimationFrame(() => applyPendingTocScroll());

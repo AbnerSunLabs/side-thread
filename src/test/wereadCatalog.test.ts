@@ -88,3 +88,50 @@ describe("weread catalog toc", () => {
     assert.equal(toc[1].level, 3);
   });
 });
+
+describe("weread catalog duplicate entries", () => {
+  it("shows chapter headings and identical sections once, keeping distinct navigation targets", () => {
+    const chapters = parseCatalogChapters({
+      data: [{
+        updated: [
+          {
+            chapterUid: 7,
+            title: "第7章 健身有捷径吗？详解补剂",
+            level: 1,
+            anchors: [
+              { title: "第7章 健身有捷径吗？详解补剂", level: 1, anchor: "chapter-7" },
+              { title: "7.1 健身补剂到底有用没用", level: 2 },
+              { title: "7.2 可笑的蛋白粉无用论", level: 2, anchor: "section-7-2" },
+              { title: "7.2 可笑的蛋白粉无用论", level: 2, anchor: "section-7-2" },
+              { title: "小结", level: 2, anchor: "summary-first" },
+              { title: "小结", level: 2, anchor: "summary-second" },
+            ],
+          },
+          {
+            chapterUid: 8,
+            title: " 第8章 ",
+            anchors: [
+              { title: "第8章", level: 1 },
+              { title: "小结", level: 2, anchor: "summary-first" },
+            ],
+          },
+        ],
+      }],
+    });
+
+    assert.deepStrictEqual(
+      flattenCatalogToc(chapters).map(row => [
+        row.kind, row.chapterIndex, row.chapterUid, row.title, row.anchor,
+      ]),
+      [
+        ["chapter", 0, 7, "第7章 健身有捷径吗？详解补剂", "chapter-7"],
+        ["anchor", 0, 7, "7.1 健身补剂到底有用没用", undefined],
+        ["anchor", 0, 7, "7.2 可笑的蛋白粉无用论", "section-7-2"],
+        ["anchor", 0, 7, "小结", "summary-first"],
+        ["anchor", 0, 7, "小结", "summary-second"],
+        ["chapter", 1, 8, "第8章", null],
+        ["anchor", 1, 8, "小结", "summary-first"],
+      ],
+    );
+  });
+});

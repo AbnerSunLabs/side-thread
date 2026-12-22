@@ -18,7 +18,8 @@ export type CatalogTocRow = {
   chapterUid: number;
   title: string;
   level: number;
-  anchor?: string;
+  // null 表示按标题定位，undefined 表示只打开章节。
+  anchor?: string | null;
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -84,15 +85,27 @@ export function parseCatalogChapters(payload: unknown): CatalogChapter[] {
 export function flattenCatalogToc(chapters: CatalogChapter[]): CatalogTocRow[] {
   const rows: CatalogTocRow[] = [];
   chapters.forEach((chapter, chapterIndex) => {
+    const chapterTitle = chapter.title.trim();
+    const chapterHeading = chapter.anchors.find(
+      item => item.level === chapter.level && item.title.trim() === chapterTitle,
+    );
     rows.push({
       kind: "chapter",
       chapterIndex,
       chapterUid: chapter.chapterUid,
-      title: chapter.title,
+      title: chapterHeading ? chapterTitle : chapter.title,
       level: chapter.level,
+      ...(chapterHeading ? { anchor: chapterHeading.anchor || null } : {}),
     });
+    const seenSections = new Set<string>();
     for (const item of chapter.anchors) {
-      if (!item.title.trim()) continue;
+      const title = item.title.trim();
+      if (!title) continue;
+      // 同名小节可能指向正文的不同位置，只有定位也相同才合并。
+      const sectionKey = JSON.stringify([title, item.level, item.anchor || ""]);
+      if (seenSections.has(sectionKey)) continue;
+      seenSections.add(sectionKey);
+      if (item === chapterHeading) continue;
       rows.push({
         kind: "anchor",
         chapterIndex,
