@@ -1,6 +1,7 @@
 packages:
   - "weread"
   - "xiaoyuzhou"
+  - "x"
 allowBuilds:
   "@vscode/vsce-sign": true
   bufferutil: true

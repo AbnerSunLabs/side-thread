@@ -17,11 +17,11 @@ jobs:
   update:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout test
+      - name: Checkout main
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: test
+          ref: main
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -54,7 +54,7 @@ jobs:
             git diff --name-only
           fi
 
-      - name: Create or update PR from test to main
+      - name: Create or update PR from chore/update-x-ids to main
         if: steps.detect_changes.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@v7
         with:
@@ -62,7 +62,7 @@ jobs:
           # 即使配置了 pull-requests: write，GITHUB_TOKEN 也不能创建 PR。
           # 可添加 UPDATE_X_IDS_PR_TOKEN：fine-grained PAT，权限为 contents:write 和 pull_requests:write。
           token: ${{ secrets.UPDATE_X_IDS_PR_TOKEN || github.token }}
-          branch: test
+          branch: chore/update-x-ids
           base: main
           commit-message: "chore: update x ids"
           title: "chore: update x ids"

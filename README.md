@@ -4,7 +4,7 @@
 
 # SideThread
 
-**一款专为打工人设计的 VS Code / Cursor 摸鱼插件：在编辑器里读微信读书、听小宇宙播客。**
+**一款专为打工人设计的 VS Code / Cursor 摸鱼插件：在编辑器里读微信读书、听小宇宙播客、刷 X。**
 
 [![VS Code Marketplace Version](https://img.shields.io/visual-studio-marketplace/v/ylw.side-thread?style=for-the-badge&logo=visualstudiocode)](https://marketplace.visualstudio.com/items?itemName=ylw.side-thread)
 [![Installs](https://img.shields.io/visual-studio-marketplace/i/ylw.side-thread?style=for-the-badge)](https://marketplace.visualstudio.com/items?itemName=ylw.side-thread)
@@ -25,8 +25,9 @@ https://open-vsx.org/extension/ylw/side-thread
 
 - **微信读书**: 书架同步、阅读进度云同步、**阅读时长同步到微信读书账号**、章节目录、划线与热门想法（可点赞；选中正文可「划线」或「写想法」，已有划线可取消；点划线后也可写想法；可见范围走官方四档，默认屏蔽好友）、自定义字体。同一章不翻页也会记时长；累计满约 60 秒会上报一次，切章、回书架、挂机约 3 分钟会把余量报出；切走侧栏只暂停，余量回来再继续。机制与上报节点见 [docs/weread-reading-time.md](docs/weread-reading-time.md)。划线想法见 [docs/superpowers/specs/2026-08-31-weread-thoughts-like-comment-design.md](docs/superpowers/specs/2026-08-31-weread-thoughts-like-comment-design.md)；选区划线见 [docs/superpowers/specs/2026-09-09-weread-selection-underline-design.md](docs/superpowers/specs/2026-09-09-weread-selection-underline-design.md)。
 - **小宇宙播客**: 发现页、订阅列表、收件箱、节目/单集详情、订阅/取消订阅、播放进度同步、Shownotes、状态栏字幕。
+- **X**: 推荐 / 关注时间线、搜索、用户主页、评论、点赞、转发、关注、发帖、传图、翻译、图片下载。
 - **主题适配**: 界面跟随编辑器亮色/暗色主题。
-- **开关**: `sidethread.enableWeread` / `sidethread.enableXiaoyuzhou` 可分别关闭模块。
+- **开关**: `sidethread.enableWeread` / `sidethread.enableXiaoyuzhou` / `sidethread.enableX` 可分别关闭模块。
 
 ## 🚀 功能展示
 
@@ -55,9 +56,9 @@ https://open-vsx.org/extension/ylw/side-thread
 
 ### 快捷配置
 
-1. 打开 **微信读书** 或 **小宇宙** 视图。
+1. 打开 **微信读书**、**小宇宙** 或 **X** 视图。
 2. 点击视图右上角的 **齿轮图标 (⚙️)**。
-3. 按提示粘贴微信读书 Cookie，或完成小宇宙登录。
+3. 按提示粘贴微信读书 Cookie、完成小宇宙登录，或填写 X 的 Cookie 与 Authorization。
 
 ### 手动配置
 
@@ -67,8 +68,9 @@ https://open-vsx.org/extension/ylw/side-thread
 
 - `sidethread.wereadCookie`: 微信读书 Cookie（书架、进度、阅读时长同步都依赖它）。
 - `sidethread.xiaoyuzhouAccessToken` / `sidethread.xiaoyuzhouRefreshToken`: 小宇宙令牌（也可短信登录，不必手填）。
+- `sidethread.xCookie` / `sidethread.xAuthorization`: X 登录凭证。Cookie 必须包含 `ct0`。
 - `sidethread.xiaoyuzhouStatusBarShowLyric`: 状态栏显示播客字幕（关闭则显示标题）。
-- `sidethread.enableWeread` / `sidethread.enableXiaoyuzhou`: 是否启用对应模块。
+- `sidethread.enableWeread` / `sidethread.enableXiaoyuzhou` / `sidethread.enableX`: 是否启用对应模块。
 - `sidethread.fontSize`: 全局字体大小。
 - `sidethread.showImg`: 是否显示图片。
 
@@ -76,6 +78,7 @@ https://open-vsx.org/extension/ylw/side-thread
 
 - **微信读书 Cookie**: 未配置时仍可打开阅读器，但进度和时长不会同步到 APP。
 - **小宇宙**: 支持手机短信验证码登录，无需手动配 Cookie。
+- **X Cookie**: 未配置或 Cookie 缺少 `ct0` 时，打开视图会提示填写凭证，不会假装已经登录。
 - **播客没有声音**：编辑器内置的 Electron 可能缺少 AAC 等音频解码器。替换插件或调音量无效，需要给**实际运行 SideThread 的编辑器**安装与其 Electron 版本一致的 FFmpeg。
 
   > [!WARNING]

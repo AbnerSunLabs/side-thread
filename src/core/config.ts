@@ -14,7 +14,14 @@ const MIGRATE_KEYS = [
   'enableXiaoyuzhou',
   'enableWeread',
   'wereadCookie',
+  'enableX',
+  'xCookie',
+  'xAuthorization',
 ] as const;
+
+const X_SECRET_KEYS = new Set(['xCookie', 'xAuthorization']);
+
+let migratePromise: Promise<void> | undefined;
 
 export const setConfigByKey = async (key: string, value: string) => {
   const cfg = vscode.workspace.getConfiguration(CONFIG_SECTION);
@@ -24,6 +31,12 @@ export const setConfigByKey = async (key: string, value: string) => {
 
 export const getConfigByKey = (key: string): string | undefined => {
   const cfg = vscode.workspace.getConfiguration(CONFIG_SECTION);
+  if (X_SECRET_KEYS.has(key)) {
+    // X 凭证只认用户级全局值，避免工作区配置覆盖当前账号
+    const inspected = cfg.inspect<string>(key);
+    const value = inspected?.globalValue;
+    return typeof value === 'string' ? value : undefined;
+  }
   // 优先检查工作区配置，如果没有则使用全局配置
   return cfg.get(key) as string | undefined;
 };
@@ -42,3 +55,13 @@ export const migrateLegacyTouchfishSettings = async () => {
   }
 };
 
+export const ensureLegacySettingsMigrated = () => {
+  if (!migratePromise) {
+    migratePromise = migrateLegacyTouchfishSettings().catch((error) => {
+      // 迁移失败不能把拒绝结果缓存到整个扩展会话，否则纠正设置后仍无法加载 X
+      migratePromise = undefined;
+      throw error;
+    });
+  }
+  return migratePromise;
+};

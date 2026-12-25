@@ -11,14 +11,16 @@ import * as vscode from "vscode";
 import {
   openSetting,
   setXiaoyuzhouTokenCommand,
+  setXTokenCommand,
 } from "./commands/commands";
 import { XiaoyuzhouProvider } from "./Providers/xiaoyuzhouProvider";
 import { WereadProvider } from "./Providers/wereadProvider";
+import { XProvider } from "./Providers/xProvider";
 
 import ContextManager from "./utils/extensionContext";
 import { Uri } from "vscode";
 import * as fs from "fs";
-import { setConfigByKey, migrateLegacyTouchfishSettings } from "./core/config";
+import { setConfigByKey, ensureLegacySettingsMigrated } from "./core/config";
 
 function createLazyWebviewProvider<T extends vscode.WebviewViewProvider>(
   factory: () => T,
@@ -42,13 +44,18 @@ function createLazyWebviewProvider<T extends vscode.WebviewViewProvider>(
 
 export function activate(context: vscode.ExtensionContext) {
   ContextManager.initialize(context);
-  void migrateLegacyTouchfishSettings();
+  void ensureLegacySettingsMigrated().catch(() => {
+    // 启动时迁移失败先记下，后续打开 X 时会再试，避免未处理拒绝打断扩展激活
+  });
 
   const xiaoyuzhouProvider = createLazyWebviewProvider(
     () => new XiaoyuzhouProvider(context),
   );
   const wereadProvider = createLazyWebviewProvider(
     () => new WereadProvider(context),
+  );
+  const xProvider = createLazyWebviewProvider(
+    () => new XProvider(context),
   );
 
   vscode.window.registerWebviewViewProvider(
@@ -69,9 +76,19 @@ export function activate(context: vscode.ExtensionContext) {
       },
     },
   );
+  vscode.window.registerWebviewViewProvider(
+    "x",
+    xProvider.provider,
+    {
+      webviewOptions: {
+        retainContextWhenHidden: true,
+      },
+    },
+  );
 
   context.subscriptions.push(openSetting);
   context.subscriptions.push(setXiaoyuzhouTokenCommand());
+  context.subscriptions.push(setXTokenCommand());
   context.subscriptions.push(
     vscode.commands.registerCommand("sidethread.setWereadCookie", async () => {
       const cookie = await vscode.window.showInputBox({

@@ -13,6 +13,10 @@
     {
       "filename": "xiaoyuzhou/package.json",
       "type": "json"
+    },
+    {
+      "filename": "x/package.json",
+      "type": "json"
     }
   ],
   "bumpFiles": [
@@ -26,6 +30,10 @@
     },
     {
       "filename": "xiaoyuzhou/package.json",
+      "type": "json"
+    },
+    {
+      "filename": "x/package.json",
       "type": "json"
     }
   ],

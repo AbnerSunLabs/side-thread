@@ -47,8 +47,25 @@ weread/vite.config.ts
 weread/pnpm-lock.yaml
 weread/temp/**
 
+# x webview (exclude source & deps; only dist assets should be packed if needed)
+x/src/**
+x/node_modules/**
+x/public/**
+x/.gitignore
+x/eslint.config.js
+x/index.html
+x/package.json
+x/README.md
+x/tsconfig.json
+x/tsconfig.app.json
+x/tsconfig.node.json
+x/vite.config.ts
+x/pnpm-lock.yaml
+x/temp/**
+
 .github/**
 .ruff_cache/**
 .versionrc
 eslint.config.mjs
 pnpm-workspace.yaml
+preview/**

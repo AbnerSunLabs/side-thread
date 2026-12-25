@@ -48,3 +48,48 @@ export const setXiaoyuzhouTokenCommand = () => {
     },
   );
 };
+
+export const setXTokenCommand = () => {
+  return vscode.commands.registerCommand(
+    "sidethread.setXToken",
+    async () => {
+      const xCookie = await vscode.window.showInputBox({
+        prompt: "请输入 X 的 Cookie（包含 ct0 字段即可，无需额外设置 csrf-token）",
+        placeHolder: "请输入 X 的 Cookie",
+        password: true,
+        ignoreFocusOut: true,
+      });
+      if (xCookie === undefined) return false;
+      const trimmedCookie = xCookie.trim();
+      if (!trimmedCookie) {
+        await showInfo("Cookie 不能为空");
+        return false;
+      }
+
+      // 验证 cookie 中包含 ct0
+      const ct0Match = trimmedCookie.match(/(?:^|;\s*)ct0=([^;]+)/);
+      if (!ct0Match) {
+        await showInfo("Cookie 中未找到 ct0 字段，请确保 Cookie 完整！");
+        return false;
+      }
+
+      const xAuthorization = await vscode.window.showInputBox({
+        prompt: "请输入 X 的 Authorization (Bearer Token)",
+        placeHolder: "Bearer ...",
+        password: true,
+        ignoreFocusOut: true,
+      });
+      if (xAuthorization === undefined) return false;
+      const trimmedAuthorization = xAuthorization.trim();
+      if (!trimmedAuthorization) {
+        await showInfo("Authorization 不能为空");
+        return false;
+      }
+
+      await setConfigByKey("xCookie", trimmedCookie);
+      await setConfigByKey("xAuthorization", trimmedAuthorization);
+      await showInfo("X 凭据设置成功，ct0 已自动提取为 csrf-token！");
+      return true;
+    },
+  );
+};
