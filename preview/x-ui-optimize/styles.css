@@ -1,0 +1,2012 @@
+/* ==========================================================================
+   SideThread · X 侧栏 UI 优化预览样式
+   严格遵循 --vscode-* 主题变量，暗色默认使用仓库 ylw-dark（#1a1c22）
+   ========================================================================== */
+
+:root {
+  --app-font-size: 14px;
+
+  /* 仓库 ylw-dark 主题变量 */
+  --vscode-editor-background: #1a1c22;
+  --vscode-editor-foreground: #abb2bf;
+  --vscode-foreground: #cfd4de;
+  --vscode-descriptionForeground: #88909f;
+  --vscode-textLink-foreground: #61afef;
+  --vscode-textLink-activeForeground: #82c4f8;
+  --vscode-chat-requestBorder: #2a2f3a;
+  --vscode-widget-border: #323845;
+  --vscode-button-background: #404754;
+  --vscode-button-hoverBackground: #4e5666;
+  --vscode-button-foreground: #f8fafd;
+  --vscode-button-secondaryBackground: #272b34;
+  --vscode-button-secondaryForeground: #c7ccd6;
+  --vscode-input-background: #21252c;
+  --vscode-input-foreground: #cfd4de;
+  --vscode-input-border: #303642;
+  --vscode-focusBorder: #525b6c;
+  --vscode-list-hoverBackground: rgba(255, 255, 255, 0.038);
+  --vscode-scrollbarSlider-background: rgba(155, 164, 181, 0.22);
+
+  /* 派生层级表面色（同色系微阶差） */
+  --surface-shell: #14161b;
+  --surface-chrome: #16181e;
+  --surface-elevated: #20242c;
+  --surface-inset: #16181f;
+  --accent-danger: #e06c75;
+  --accent-danger-soft: rgba(224, 108, 117, 0.13);
+  --accent-like: #e06c75;
+  --scrim: rgba(10, 12, 16, 0.56);
+  --shadow-float: 0 6px 18px rgba(0, 0, 0, 0.36);
+  --shadow-sheet: 0 -8px 28px rgba(0, 0, 0, 0.48);
+
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --font-ui:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono:
+    "JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, monospace;
+
+  /* 模拟右侧编辑器语法高亮（ylw-dark 风格） */
+  --syn-kw: #c678dd;
+  --syn-str: #98c379;
+  --syn-ty: #e5c07b;
+  --syn-fn: #61afef;
+  --syn-cm: #5c6370;
+  --syn-tag: #e06c75;
+  --syn-attr: #d19a66;
+}
+
+html[data-theme="light"] {
+  --vscode-editor-background: #ffffff;
+  --vscode-editor-foreground: #24292f;
+  --vscode-foreground: #1f2328;
+  --vscode-descriptionForeground: #656d76;
+  --vscode-textLink-foreground: #0969da;
+  --vscode-textLink-activeForeground: #0550ae;
+  --vscode-chat-requestBorder: #e7eaef;
+  --vscode-widget-border: #d5dce3;
+  --vscode-button-background: #2c323b;
+  --vscode-button-hoverBackground: #3e4652;
+  --vscode-button-foreground: #ffffff;
+  --vscode-button-secondaryBackground: #f1f3f6;
+  --vscode-button-secondaryForeground: #24292f;
+  --vscode-input-background: #f6f8fa;
+  --vscode-input-foreground: #1f2328;
+  --vscode-input-border: #d4dbe2;
+  --vscode-focusBorder: #7b8794;
+  --vscode-list-hoverBackground: rgba(15, 23, 42, 0.035);
+  --vscode-scrollbarSlider-background: rgba(100, 116, 139, 0.28);
+
+  --surface-shell: #f3f5f7;
+  --surface-chrome: #f6f8fa;
+  --surface-elevated: #f7f8fa;
+  --surface-inset: #f6f8fa;
+  --accent-danger: #cf222e;
+  --accent-danger-soft: rgba(207, 34, 46, 0.09);
+  --accent-like: #d1242f;
+  --scrim: rgba(15, 23, 42, 0.34);
+  --shadow-float: 0 4px 14px rgba(15, 23, 42, 0.14);
+  --shadow-sheet: 0 -8px 24px rgba(15, 23, 42, 0.16);
+
+  --syn-kw: #8250df;
+  --syn-str: #0a3069;
+  --syn-ty: #953800;
+  --syn-fn: #0550ae;
+  --syn-cm: #6e7781;
+  --syn-tag: #116329;
+  --syn-attr: #953800;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--surface-shell);
+  color: var(--vscode-foreground);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button,
+input,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* 确保所有 [hidden] 元素不会被 display:flex/grid 覆盖 */
+[hidden] {
+  display: none !important;
+}
+
+/* 细滚动条 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--vscode-scrollbarSlider-background);
+  border-radius: 999px;
+}
+
+/* ==========================================================================
+   IDE 外壳（仅作侧栏插件真实环境参照）
+   ========================================================================== */
+
+.ide-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100vw;
+  background: var(--surface-shell);
+}
+
+.ide-titlebar {
+  height: 36px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  background: var(--surface-chrome);
+  border-bottom: 1px solid var(--vscode-chat-requestBorder);
+  user-select: none;
+}
+
+.ide-window-dots {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 120px;
+}
+
+.ide-window-dots .dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--vscode-widget-border);
+}
+
+.ide-title-center {
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ide-workspace-name {
+  color: var(--vscode-foreground);
+  font-weight: 500;
+}
+
+.ide-title-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.demo-chip {
+  font-size: 11.5px;
+  color: var(--vscode-descriptionForeground);
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--vscode-chat-requestBorder);
+}
+
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  font-size: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--vscode-widget-border);
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.theme-toggle-btn:hover {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  border-color: var(--vscode-button-background);
+}
+
+.icon-svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.ide-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* Activity Bar */
+.ide-activitybar {
+  width: 44px;
+  flex: none;
+  background: var(--surface-chrome);
+  border-right: 1px solid var(--vscode-chat-requestBorder);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 6px;
+  gap: 4px;
+}
+
+.activity-item {
+  position: relative;
+  width: 44px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: none;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  opacity: 0.72;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.activity-item svg {
+  width: 20px;
+  height: 20px;
+}
+
+.activity-item:hover {
+  opacity: 1;
+  color: var(--vscode-foreground);
+}
+
+.activity-item.active {
+  opacity: 1;
+  color: var(--vscode-foreground);
+}
+
+.activity-item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  background: var(--vscode-foreground);
+  border-radius: 0 2px 2px 0;
+}
+
+/* 360px 侧栏容器 */
+.ide-sidebar {
+  width: 360px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--vscode-editor-background);
+  border-right: 1px solid var(--vscode-chat-requestBorder);
+  min-height: 0;
+}
+
+.ide-sidebar-title {
+  height: 28px;
+  flex: none;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--vscode-descriptionForeground);
+  background: var(--surface-chrome);
+  border-bottom: 1px solid var(--vscode-chat-requestBorder);
+  user-select: none;
+}
+
+.ide-sidebar-status {
+  font-weight: 400;
+  letter-spacing: 0;
+  opacity: 0.75;
+}
+
+/* ==========================================================================
+   X Webview 内部样式（本次优化的核心设计）
+   ========================================================================== */
+
+.x-webview {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--vscode-editor-background);
+  overflow: hidden;
+}
+
+/* 顶栏 */
+.x-header {
+  position: relative;
+  flex: none;
+  background: var(--vscode-editor-background);
+  z-index: 10;
+}
+
+.x-header-main {
+  height: 38px;
+  padding: 0 10px 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--vscode-chat-requestBorder);
+}
+
+.x-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 18px;
+  height: 100%;
+}
+
+.x-tab {
+  position: relative;
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--vscode-descriptionForeground);
+  transition: color 0.15s ease;
+}
+
+.x-tab:hover {
+  color: var(--vscode-foreground);
+}
+
+.x-tab.active {
+  color: var(--vscode-foreground);
+  font-weight: 600;
+}
+
+.x-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--vscode-foreground);
+  border-radius: 2px 2px 0 0;
+}
+
+.x-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.icon-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.icon-btn:hover {
+  background: var(--vscode-list-hoverBackground);
+  color: var(--vscode-foreground);
+}
+
+.icon-btn.is-spinning svg {
+  animation: spin 0.6s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 第二行轻工具条：无图切换 + 字号控制 */
+.x-utility-bar {
+  height: 30px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface-inset);
+  border-bottom: 1px solid var(--vscode-chat-requestBorder);
+}
+
+.utility-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 11.5px;
+  color: var(--vscode-descriptionForeground);
+  transition: all 0.15s ease;
+}
+
+.utility-pill:hover {
+  background: var(--vscode-list-hoverBackground);
+  color: var(--vscode-foreground);
+}
+
+.utility-pill[aria-pressed="true"] {
+  background: var(--vscode-button-secondaryBackground);
+  border-color: var(--vscode-widget-border);
+  color: var(--vscode-foreground);
+}
+
+.utility-pill-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.utility-pill-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.font-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  border: 1px solid var(--vscode-chat-requestBorder);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--vscode-editor-background);
+}
+
+.stepper-btn {
+  height: 20px;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--vscode-descriptionForeground);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.stepper-btn:hover:not(:disabled) {
+  background: var(--vscode-list-hoverBackground);
+  color: var(--vscode-foreground);
+}
+
+.stepper-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.stepper-val {
+  min-width: 24px;
+  text-align: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--vscode-descriptionForeground);
+  border-left: 1px solid var(--vscode-chat-requestBorder);
+  border-right: 1px solid var(--vscode-chat-requestBorder);
+  line-height: 20px;
+}
+
+.refresh-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: transparent;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.refresh-progress.active::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -40%;
+  width: 40%;
+  height: 100%;
+  background: var(--vscode-foreground);
+  opacity: 0.55;
+  animation: progressSlide 0.55s ease-in-out infinite;
+}
+
+@keyframes progressSlide {
+  to {
+    left: 110%;
+  }
+}
+
+/* 主信息流 */
+.x-feed {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  outline: none;
+}
+
+.feed-end {
+  padding: 20px 14px 28px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  opacity: 0.75;
+}
+
+/* ==========================================================================
+   扁平推文条目（告别厚重嵌套 AntD Card）
+   ========================================================================== */
+
+.tweet-item {
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--vscode-chat-requestBorder);
+  transition: background-color 0.14s ease;
+}
+
+.tweet-item:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.tweet-retweet-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.tweet-retweet-meta svg {
+  width: 12px;
+  height: 12px;
+}
+
+.tweet-retweet-author {
+  cursor: pointer;
+}
+
+.tweet-retweet-author:hover {
+  color: var(--vscode-foreground);
+  text-decoration: underline;
+}
+
+/* 头部：单行紧凑排布，把宽度让给正文 */
+.tweet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tweet-author-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: #f4f6f9;
+  user-select: none;
+  cursor: pointer;
+  letter-spacing: -0.02em;
+}
+
+.avatar-sm {
+  width: 22px;
+  height: 22px;
+  font-size: 10.5px;
+}
+
+.avatar-xs {
+  width: 18px;
+  height: 18px;
+  font-size: 9.5px;
+}
+
+.avatar-lg {
+  width: 46px;
+  height: 46px;
+  font-size: 18px;
+}
+
+.author-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.author-line {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.author-name {
+  font-size: calc(var(--app-font-size) - 0.5px);
+  font-weight: 600;
+  color: var(--vscode-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.author-name:hover {
+  text-decoration: underline;
+}
+
+.author-handle {
+  font-size: 11.5px;
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.85;
+}
+
+.author-time {
+  font-size: 11.5px;
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+  flex: none;
+}
+
+/* 关注 / 已关注（平时静默，悬停已关注才温和提示取关） */
+.follow-btn {
+  flex: none;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  font-weight: 500;
+  border: 1px solid var(--vscode-widget-border);
+  background: transparent;
+  color: var(--vscode-foreground);
+  transition: all 0.15s ease;
+}
+
+.follow-btn:hover {
+  background: var(--vscode-button-background);
+  border-color: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+
+.follow-btn.is-following {
+  border-color: var(--vscode-chat-requestBorder);
+  color: var(--vscode-descriptionForeground);
+}
+
+.follow-btn.is-following .label-unfollow {
+  display: none;
+}
+
+.follow-btn.is-following:hover {
+  background: var(--accent-danger-soft);
+  border-color: transparent;
+  color: var(--accent-danger);
+}
+
+.follow-btn.is-following:hover .label-following {
+  display: none;
+}
+
+.follow-btn.is-following:hover .label-unfollow {
+  display: inline;
+}
+
+/* 正文 */
+.tweet-body {
+  margin-top: 7px;
+  font-size: var(--app-font-size);
+  line-height: 1.62;
+  color: var(--vscode-foreground);
+  word-break: break-word;
+}
+
+.tweet-text {
+  white-space: pre-line;
+}
+
+.inline-link {
+  color: var(--vscode-textLink-foreground);
+  cursor: pointer;
+}
+
+.inline-link:hover {
+  color: var(--vscode-textLink-activeForeground);
+  text-decoration: underline;
+}
+
+/* 行内轻操作：展开全文 / 翻译（不再用彩色 AntD Tag） */
+.tweet-text-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 5px;
+}
+
+.text-tool-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  transition: color 0.15s ease;
+}
+
+.text-tool-btn:hover {
+  color: var(--vscode-textLink-foreground);
+}
+
+.text-tool-btn.primary-link {
+  color: var(--vscode-textLink-foreground);
+}
+
+.text-tool-btn.primary-link:hover {
+  color: var(--vscode-textLink-activeForeground);
+  text-decoration: underline;
+}
+
+.translation-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  padding-left: 8px;
+  border-left: 2px solid var(--vscode-widget-border);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--vscode-descriptionForeground);
+}
+
+.translation-text {
+  padding-left: 8px;
+  border-left: 2px solid var(--vscode-widget-border);
+  white-space: pre-line;
+}
+
+/* ==========================================================================
+   媒体区域（容器自适应栅格 + 无图摸鱼占位条）
+   ========================================================================== */
+
+.media-grid {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.media-grid.count-1 {
+  grid-template-columns: 1fr;
+}
+
+.media-grid.count-2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.media-grid.count-3,
+.media-grid.count-4 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.media-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--vscode-chat-requestBorder);
+  background: var(--surface-elevated);
+  cursor: zoom-in;
+  display: block;
+}
+
+.media-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.media-grid.count-1 .media-card {
+  aspect-ratio: 16 / 10;
+  max-height: 205px;
+}
+
+.media-grid.count-2 .media-card,
+.media-grid.count-3 .media-card,
+.media-grid.count-4 .media-card {
+  aspect-ratio: 4 / 3;
+}
+
+/* 视频卡片 */
+.video-box {
+  position: relative;
+  margin-top: 8px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--vscode-chat-requestBorder);
+  background: var(--surface-elevated);
+  aspect-ratio: 16 / 9;
+  cursor: pointer;
+}
+
+.video-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.video-play-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.24);
+  transition: background-color 0.15s ease;
+}
+
+.video-box:hover .video-play-overlay {
+  background: rgba(0, 0, 0, 0.36);
+}
+
+.video-play-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(20, 22, 27, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+
+.video-duration {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(16, 18, 23, 0.8);
+  color: #f1f5f9;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.video-playing-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #12141a;
+  color: #cfd4de;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px;
+}
+
+.video-playing-bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 5px;
+  height: 54px;
+  margin: auto 0;
+}
+
+.video-playing-bars span {
+  width: 4px;
+  border-radius: 2px;
+  background: var(--vscode-textLink-foreground);
+  animation: eqBar 1s ease-in-out infinite alternate;
+}
+
+.video-playing-bars span:nth-child(2) { animation-delay: 0.18s; }
+.video-playing-bars span:nth-child(3) { animation-delay: 0.36s; }
+.video-playing-bars span:nth-child(4) { animation-delay: 0.12s; }
+.video-playing-bars span:nth-child(5) { animation-delay: 0.28s; }
+
+@keyframes eqBar {
+  from { height: 10px; opacity: 0.45; }
+  to { height: 42px; opacity: 0.95; }
+}
+
+.video-playing-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: #9ba3b4;
+}
+
+/* 无图模式紧凑占位条 */
+.media-hidden-bar {
+  margin-top: 8px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--vscode-widget-border);
+  background: var(--surface-inset);
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.media-hidden-bar:hover {
+  border-color: var(--vscode-focusBorder);
+  color: var(--vscode-foreground);
+}
+
+.media-collapse-btn {
+  margin-top: 6px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 11.5px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.media-collapse-btn:hover {
+  color: var(--vscode-foreground);
+  text-decoration: underline;
+}
+
+/* 长文章预览卡 */
+.article-card {
+  margin-top: 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--vscode-widget-border);
+  background: var(--surface-elevated);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.article-card:hover {
+  border-color: var(--vscode-focusBorder);
+}
+
+.article-cover {
+  width: 100%;
+  aspect-ratio: 16 / 7;
+  object-fit: cover;
+  display: block;
+  border-bottom: 1px solid var(--vscode-chat-requestBorder);
+}
+
+.article-body {
+  padding: 9px 10px;
+}
+
+.article-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--vscode-foreground);
+  line-height: 1.4;
+  margin-bottom: 4px;
+}
+
+.article-excerpt {
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  line-height: 1.48;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.article-foot {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--vscode-textLink-foreground);
+}
+
+/* 引用推文（干净内嵌卡片，去掉旧版波浪线与嵌套 Card） */
+.quote-card {
+  margin-top: 8px;
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--vscode-chat-requestBorder);
+  background: var(--surface-elevated);
+}
+
+.quote-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.quote-text {
+  font-size: calc(var(--app-font-size) - 1px);
+  line-height: 1.55;
+  color: var(--vscode-editor-foreground);
+  white-space: pre-line;
+}
+
+/* ==========================================================================
+   底部操作栏（静默、对齐、数字等宽）
+   ========================================================================== */
+
+.tweet-actions {
+  margin-top: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 280px;
+}
+
+.action-btn {
+  height: 24px;
+  padding: 0 6px;
+  margin-left: -6px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.action-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.action-btn:hover {
+  background: var(--vscode-list-hoverBackground);
+  color: var(--vscode-foreground);
+}
+
+.action-btn.active {
+  color: var(--vscode-textLink-foreground);
+}
+
+.action-btn.liked {
+  color: var(--accent-like);
+}
+
+/* ==========================================================================
+   行内评论区 & 快速转发区（独立底色块，与下一条推文清晰区隔）
+   ========================================================================== */
+
+.inline-panel {
+  margin-top: 9px;
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--vscode-chat-requestBorder);
+  background: var(--surface-inset);
+}
+
+.inline-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.inline-textarea {
+  width: 100%;
+  resize: none;
+  min-height: 52px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--vscode-input-border);
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font-size: 13px;
+  line-height: 1.5;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.inline-textarea:focus {
+  border-color: var(--vscode-focusBorder);
+}
+
+.inline-composer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inline-hint {
+  font-size: 11.5px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.inline-composer-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 评论列表 */
+.comment-list {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--vscode-chat-requestBorder);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.comment-item {
+  display: flex;
+  gap: 8px;
+}
+
+.comment-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.comment-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.comment-body {
+  margin-top: 2px;
+  font-size: calc(var(--app-font-size) - 1px);
+  line-height: 1.55;
+  color: var(--vscode-foreground);
+  word-break: break-word;
+}
+
+.comment-foot {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.comment-like-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.comment-like-btn svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.comment-like-btn:hover,
+.comment-like-btn.liked {
+  color: var(--accent-like);
+}
+
+.comment-children {
+  margin-top: 8px;
+  padding-left: 10px;
+  border-left: 2px solid var(--vscode-chat-requestBorder);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   通用按钮（跟随 VS Code 按钮变量，无默认蓝）
+   ========================================================================== */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background-color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+}
+
+.btn-sm {
+  height: 24px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.btn-primary {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--vscode-button-hoverBackground);
+}
+
+.btn-primary:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.btn-subtle {
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  border-color: var(--vscode-chat-requestBorder);
+}
+
+.btn-subtle:hover {
+  border-color: var(--vscode-focusBorder);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+}
+
+.btn-ghost:hover {
+  background: var(--vscode-list-hoverBackground);
+  color: var(--vscode-foreground);
+}
+
+/* ==========================================================================
+   单颗轻巧回顶按钮
+   ========================================================================== */
+
+.back-top-btn {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--vscode-widget-border);
+  background: var(--surface-elevated);
+  color: var(--vscode-foreground);
+  box-shadow: var(--shadow-float);
+  display: grid;
+  place-items: center;
+  z-index: 12;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.back-top-btn:hover {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  transform: translateY(-1px);
+}
+
+.back-top-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ==========================================================================
+   二级视图层：搜索 / 个人主页（整屏实底，清晰层级）
+   ========================================================================== */
+
+.overlay-view {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--vscode-editor-background);
+  animation: slideInView 0.16s ease-out;
+}
+
+.overlay-view[hidden] {
+  display: none;
+}
+
+@keyframes slideInView {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.overlay-header {
+  height: 44px;
+  flex: none;
+  padding: 0 10px 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--vscode-editor-background);
+  border-bottom: 1px solid var(--vscode-chat-requestBorder);
+}
+
+.overlay-title-group {
+  min-width: 0;
+  flex: 1;
+}
+
+.overlay-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--vscode-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.overlay-subtitle {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.overlay-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* 搜索表单 */
+.search-form {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.search-input-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.search-input {
+  width: 100%;
+  height: 28px;
+  padding: 0 24px 0 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--vscode-input-border);
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.search-input:focus {
+  border-color: var(--vscode-focusBorder);
+}
+
+.search-clear-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  font-size: 14px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+
+.search-clear-btn:hover {
+  color: var(--vscode-foreground);
+}
+
+.search-suggest {
+  padding: 14px;
+}
+
+.section-label {
+  font-size: 11.5px;
+  color: var(--vscode-descriptionForeground);
+  margin-bottom: 8px;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.topic-chip {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--vscode-chat-requestBorder);
+  background: var(--surface-elevated);
+  color: var(--vscode-foreground);
+  font-size: 12px;
+  transition: border-color 0.14s ease;
+}
+
+.topic-chip:hover {
+  border-color: var(--vscode-focusBorder);
+}
+
+.search-meta {
+  padding: 8px 14px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  background: var(--surface-inset);
+  border-bottom: 1px solid var(--vscode-chat-requestBorder);
+}
+
+.empty-state {
+  padding: 42px 16px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--vscode-descriptionForeground);
+}
+
+/* 个人主页详情 */
+.profile-card {
+  padding: 14px;
+  border-bottom: 1px solid var(--vscode-chat-requestBorder);
+}
+
+.profile-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.profile-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.profile-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--vscode-foreground);
+}
+
+.owner-badge {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--vscode-button-secondaryBackground);
+  border: 1px solid var(--vscode-widget-border);
+  color: var(--vscode-descriptionForeground);
+}
+
+.profile-handle {
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  margin-top: 2px;
+}
+
+.profile-bio {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--vscode-editor-foreground);
+}
+
+.profile-stats {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.profile-stat-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font-size: 12px;
+}
+
+.profile-stat-btn:hover {
+  color: var(--vscode-foreground);
+  text-decoration: underline;
+}
+
+.profile-stat-num {
+  color: var(--vscode-foreground);
+  font-weight: 600;
+  margin-right: 3px;
+}
+
+.profile-subtabs {
+  display: flex;
+  padding: 0 14px;
+  gap: 20px;
+  border-bottom: 1px solid var(--vscode-chat-requestBorder);
+  background: var(--vscode-editor-background);
+  position: sticky;
+  top: 0;
+  z-index: 4;
+}
+
+.profile-subtab {
+  position: relative;
+  height: 34px;
+  border: none;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.profile-subtab.active {
+  color: var(--vscode-foreground);
+  font-weight: 600;
+}
+
+.profile-subtab.active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--vscode-foreground);
+}
+
+.user-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--vscode-chat-requestBorder);
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.user-row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.user-row-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.user-row-bio {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ==========================================================================
+   发帖底部抽屉（遮罩 + 实底弹层）
+   ========================================================================== */
+
+.sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: var(--scrim);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.sheet-backdrop[hidden] {
+  display: none;
+}
+
+.compose-sheet {
+  background: var(--vscode-editor-background);
+  border-top: 1px solid var(--vscode-widget-border);
+  border-radius: 10px 10px 0 0;
+  box-shadow: var(--shadow-sheet);
+  animation: slideUpSheet 0.16s ease-out;
+}
+
+@keyframes slideUpSheet {
+  from {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.sheet-header {
+  height: 42px;
+  padding: 0 12px 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--vscode-chat-requestBorder);
+}
+
+.sheet-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sheet-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sheet-body {
+  padding: 12px 14px 14px;
+}
+
+.compose-textarea {
+  width: 100%;
+  resize: none;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--vscode-input-border);
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font-size: 13.5px;
+  line-height: 1.55;
+  outline: none;
+}
+
+.compose-textarea:focus {
+  border-color: var(--vscode-focusBorder);
+}
+
+.compose-images {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.compose-images:empty {
+  display: none;
+}
+
+.compose-img-thumb {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--vscode-chat-requestBorder);
+}
+
+.compose-img-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.compose-img-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(16, 18, 23, 0.78);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+
+.compose-footer {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.muted-count {
+  color: var(--vscode-descriptionForeground);
+  font-size: 11px;
+}
+
+.char-counter {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--vscode-descriptionForeground);
+}
+
+/* Toast */
+.x-toast {
+  position: absolute;
+  left: 50%;
+  top: 76px;
+  transform: translateX(-50%);
+  z-index: 60;
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  font-size: 12px;
+  white-space: nowrap;
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   右侧代码编辑器背景（营造真实侧栏插件观感）
+   ========================================================================== */
+
+.ide-editor {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--vscode-editor-background);
+  opacity: 0.78;
+}
+
+.editor-tabs {
+  height: 34px;
+  display: flex;
+  align-items: stretch;
+  background: var(--surface-chrome);
+  border-bottom: 1px solid var(--vscode-chat-requestBorder);
+}
+
+.editor-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  border-right: 1px solid var(--vscode-chat-requestBorder);
+}
+
+.editor-tab.active {
+  background: var(--vscode-editor-background);
+  color: var(--vscode-foreground);
+}
+
+.tab-ts {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--vscode-textLink-foreground);
+}
+
+.tab-less {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--syn-kw);
+}
+
+.editor-breadcrumb {
+  padding: 6px 18px;
+  font-size: 11.5px;
+  color: var(--vscode-descriptionForeground);
+  border-bottom: 1px solid var(--vscode-chat-requestBorder);
+}
+
+.editor-code {
+  margin: 0;
+  padding: 16px 20px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--vscode-editor-foreground);
+  overflow: auto;
+  flex: 1;
+}
+
+.editor-code .ln {
+  display: inline-block;
+  width: 28px;
+  color: var(--vscode-descriptionForeground);
+  opacity: 0.45;
+  user-select: none;
+}
+
+.kw { color: var(--syn-kw); }
+.str { color: var(--syn-str); }
+.ty { color: var(--syn-ty); }
+.fn { color: var(--syn-fn); }
+.cm { color: var(--syn-cm); }
+.tag { color: var(--syn-tag); }
+.attr { color: var(--syn-attr); }
+
+.editor-note {
+  margin: 0 20px 20px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--vscode-chat-requestBorder);
+  background: var(--surface-elevated);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--vscode-descriptionForeground);
+}
+
+.editor-note-title {
+  font-weight: 600;
+  color: var(--vscode-foreground);
+  margin-bottom: 6px;
+}
+
+.editor-note ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.editor-note code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--vscode-foreground);
+}
+
+/* 底部状态栏 */
+.ide-statusbar {
+  height: 22px;
+  flex: none;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface-chrome);
+  border-top: 1px solid var(--vscode-chat-requestBorder);
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.status-left,
+.status-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* 图片灯箱 */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(10, 12, 16, 0.84);
+  display: flex;
+  flex-direction: column;
+}
+
+.lightbox[hidden] {
+  display: none;
+}
+
+.lightbox-toolbar {
+  height: 46px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #e5e9f0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.lightbox-caption {
+  font-size: 13px;
+}
+
+.lightbox-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.lightbox-stage {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  overflow: auto;
+}
+
+.lightbox-stage img {
+  max-width: min(86vw, 760px);
+  max-height: 78vh;
+  border-radius: var(--radius-md);
+  transition: transform 0.2s ease;
+}
+
+.lightbox-stage img.zoomed {
+  transform: scale(1.38);
+}
+
+/* 窄窗口自适应：隐藏装饰编辑器，保留完整 360px 侧栏体验 */
+@media (max-width: 760px) {
+  .ide-editor,
+  .ide-activitybar,
+  .ide-window-dots,
+  .demo-chip {
+    display: none;
+  }
+
+  .ide-sidebar {
+    width: 100%;
+    max-width: 420px;
+    margin: 0 auto;
+    border-left: 1px solid var(--vscode-chat-requestBorder);
+  }
+}

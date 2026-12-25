@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="ylw-dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SideThread · X 侧栏 UI 优化预览</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="ide-shell">
+      <!-- 顶部模拟编辑器标题栏（含主题切换） -->
+      <header class="ide-titlebar">
+        <div class="ide-window-dots" aria-hidden="true">
+          <span class="dot"></span>
+          <span class="dot"></span>
+          <span class="dot"></span>
+        </div>
+        <div class="ide-title-center">
+          <span class="ide-workspace-name">side-thread</span>
+          <span class="ide-title-sep">—</span>
+          <span class="ide-file-name">XCard.tsx</span>
+        </div>
+        <div class="ide-title-actions">
+          <span class="demo-chip">侧栏 360px 预览</span>
+          <button
+            type="button"
+            class="theme-toggle-btn"
+            id="themeToggle"
+            title="切换编辑器明暗主题"
+          >
+            <svg class="icon-svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+              <circle cx="8" cy="8" r="3.2" />
+              <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" stroke-linecap="round" />
+            </svg>
+            <span id="themeToggleLabel">切换浅色</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- 主体工作区：Activity Bar + 360px X 侧栏 + 右侧编辑器代码背景 -->
+      <div class="ide-body">
+        <!-- 左侧 Activity Bar -->
+        <nav class="ide-activitybar" aria-label="编辑器活动栏">
+          <button type="button" class="activity-item" title="资源管理器">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4">
+              <path d="M4.5 3.5h6l3.5 3.5v9.5h-9.5z" stroke-linejoin="round" />
+              <path d="M10.5 3.5V7H14" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button type="button" class="activity-item" title="全局搜索">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4">
+              <circle cx="9" cy="9" r="4.8" />
+              <path d="M12.8 12.8L16.5 16.5" stroke-linecap="round" />
+            </svg>
+          </button>
+          <button type="button" class="activity-item" title="源代码管理">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4">
+              <circle cx="6.5" cy="5.5" r="2" />
+              <circle cx="6.5" cy="14.5" r="2" />
+              <circle cx="13.5" cy="8.5" r="2" />
+              <path d="M6.5 7.5v5M8.5 5.5h2a3 3 0 0 1 3 3" />
+            </svg>
+          </button>
+          <button type="button" class="activity-item active" title="SideThread · X">
+            <svg viewBox="0 0 20 20" fill="currentColor">
+              <path d="M11.6 8.9 16.5 3.2h-1.2l-4.2 4.9-3.4-4.9H3.7l5.1 7.4-5.1 6h1.2l4.4-5.2 3.6 5.2h4l-5.3-7.7Zm-1.6 1.8-.5-.7L5.3 4.1h1.8l3.4 4.8.5.7 4.4 6.2h-1.8l-3.6-5.1Z" />
+            </svg>
+          </button>
+        </nav>
+
+        <!-- 360px SideThread X 侧栏容器 -->
+        <aside class="ide-sidebar" aria-label="SideThread X 侧栏">
+          <div class="ide-sidebar-title">
+            <span>SIDETHREAD · X</span>
+            <span class="ide-sidebar-status" id="sidebarStatus">ylw-dark</span>
+          </div>
+
+          <!-- Webview 本体 -->
+          <section class="x-webview" id="xWebview">
+            <!-- 固定顶栏：Row 1 时间线 Tab + 核心动作图标 -->
+            <header class="x-header">
+              <div class="x-header-main">
+                <div class="x-tabs" role="tablist" aria-label="时间线切换">
+                  <button
+                    type="button"
+                    class="x-tab active"
+                    role="tab"
+                    aria-selected="true"
+                    data-tab="hot"
+                  >
+                    为你推荐
+                  </button>
+                  <button
+                    type="button"
+                    class="x-tab"
+                    role="tab"
+                    aria-selected="false"
+                    data-tab="latest"
+                  >
+                    正在关注
+                  </button>
+                </div>
+
+                <div class="x-header-actions">
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    id="btnSearch"
+                    title="搜索推文或话题"
+                    aria-label="搜索"
+                  >
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+                      <circle cx="7.2" cy="7.2" r="4.5" />
+                      <path d="M10.7 10.7 14 14" stroke-linecap="round" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    id="btnCompose"
+                    title="发布推文"
+                    aria-label="发帖"
+                  >
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+                      <path d="M11.6 2.6a1.4 1.4 0 0 1 2 2L6.2 12l-2.8.7.7-2.8 7.5-7.3Z" stroke-linejoin="round" />
+                      <path d="M2.5 14h11" stroke-linecap="round" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    id="btnRefresh"
+                    title="刷新当前时间线"
+                    aria-label="刷新"
+                  >
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+                      <path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7" stroke-linecap="round" />
+                      <path d="M13.5 2.5v2.8h-2.8" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    id="btnProfile"
+                    title="我的个人主页"
+                    aria-label="个人主页"
+                  >
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+                      <circle cx="8" cy="5.5" r="2.7" />
+                      <path d="M3 13.5c.7-2.2 2.6-3.5 5-3.5s4.3 1.3 5 3.5" stroke-linecap="round" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Row 2：轻阅读控制条（显隐图片 + 字体加减） -->
+              <div class="x-utility-bar">
+                <button
+                  type="button"
+                  class="utility-pill"
+                  id="btnToggleImg"
+                  aria-pressed="false"
+                  title="切换显示或隐藏图片（无图摸鱼模式）"
+                >
+                  <span class="utility-pill-icon" id="toggleImgIcon"></span>
+                  <span id="toggleImgText">显示图片</span>
+                </button>
+
+                <div class="font-stepper" role="group" aria-label="调整字号">
+                  <button
+                    type="button"
+                    class="stepper-btn"
+                    id="btnFontDec"
+                    title="减小字号"
+                  >
+                    A-
+                  </button>
+                  <span class="stepper-val" id="fontSizeVal">14</span>
+                  <button
+                    type="button"
+                    class="stepper-btn"
+                    id="btnFontInc"
+                    title="加大字号"
+                  >
+                    A+
+                  </button>
+                </div>
+              </div>
+
+              <!-- 刷新细进度条 -->
+              <div class="refresh-progress" id="refreshProgress" aria-hidden="true"></div>
+            </header>
+
+            <!-- 主时间线滚动区 -->
+            <main class="x-feed" id="feedContainer" tabindex="0">
+              <div id="feedList"></div>
+              <div class="feed-end" id="feedEnd">已经到底了 · 共 6 条</div>
+            </main>
+
+            <!-- 单颗轻巧回顶按钮（滚动后浮现，不再常驻多层悬浮球） -->
+            <button
+              type="button"
+              class="back-top-btn"
+              id="btnBackTop"
+              title="回到顶部"
+              aria-label="回到顶部"
+              hidden
+            >
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
+                <path d="M8 12.5V3.5M4 7.2 8 3.2l4 4" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+
+            <!-- 视图层 1：搜索（整屏侧栏滑入，层级分明不透底） -->
+            <section class="overlay-view" id="searchView" aria-label="X 搜索" hidden>
+              <header class="overlay-header">
+                <button type="button" class="icon-btn" id="btnCloseSearch" title="返回时间线" aria-label="返回">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
+                    <path d="M10 3.5 5.5 8l4.5 4.5" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </button>
+                <form class="search-form" id="searchForm">
+                  <div class="search-input-wrap">
+                    <input
+                      type="text"
+                      id="searchInput"
+                      class="search-input"
+                      placeholder="搜索推文、#话题、用户…"
+                      autocomplete="off"
+                    />
+                    <button
+                      type="button"
+                      class="search-clear-btn"
+                      id="btnClearSearch"
+                      title="清空"
+                      hidden
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-sm">搜索</button>
+                </form>
+              </header>
+              <div class="overlay-body" id="searchBody">
+                <div class="search-suggest" id="searchSuggest">
+                  <div class="section-label">快捷检索</div>
+                  <div class="chip-row" id="searchChips"></div>
+                </div>
+                <div class="search-meta" id="searchMeta" hidden></div>
+                <div id="searchResults"></div>
+              </div>
+            </section>
+
+            <!-- 视图层 2：个人主页（整屏侧栏滑入，支持多层返回） -->
+            <section class="overlay-view" id="profileView" aria-label="个人主页" hidden>
+              <header class="overlay-header">
+                <button type="button" class="icon-btn" id="btnCloseProfile" title="返回" aria-label="返回">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
+                    <path d="M10 3.5 5.5 8l4.5 4.5" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </button>
+                <div class="overlay-title-group">
+                  <div class="overlay-title" id="profileHeaderName">个人主页</div>
+                  <div class="overlay-subtitle" id="profileHeaderSub"></div>
+                </div>
+              </header>
+              <div class="overlay-body" id="profileBody"></div>
+            </section>
+
+            <!-- 视图层 3：发帖抽屉（半屏底部弹层 + 清晰遮罩隔离底层列表） -->
+            <div class="sheet-backdrop" id="composeBackdrop" hidden>
+              <section class="compose-sheet" id="composeSheet" role="dialog" aria-modal="true" aria-label="发布推文">
+                <header class="sheet-header">
+                  <span class="sheet-title">发布推文</span>
+                  <div class="sheet-header-actions">
+                    <button type="button" class="btn btn-ghost btn-sm" id="btnCancelCompose">取消</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="btnSubmitCompose" disabled>发布</button>
+                  </div>
+                </header>
+                <div class="sheet-body">
+                  <textarea
+                    id="composeTextarea"
+                    class="compose-textarea"
+                    rows="4"
+                    maxlength="1000"
+                    placeholder="此刻你想说点什么…（支持 #话题 与 @用户）"
+                  ></textarea>
+                  <div class="compose-images" id="composeImages"></div>
+                  <div class="compose-footer">
+                    <button type="button" class="btn btn-subtle btn-sm" id="btnAddSampleImg">
+                      <svg class="icon-svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+                        <rect x="2" y="3" width="12" height="10" rx="1.8" />
+                        <circle cx="5.5" cy="6.2" r="1" fill="currentColor" stroke="none" />
+                        <path d="M2.5 11.5 6 8.3l2.6 2.4 2-1.8 2.9 2.6" stroke-linejoin="round" />
+                      </svg>
+                      <span>添加图片</span>
+                      <span class="muted-count" id="composeImgCount">(0/4)</span>
+                    </button>
+                    <span class="char-counter" id="composeCharCount">0 / 1000</span>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <!-- 轻提示 Toast -->
+            <div class="x-toast" id="xToast" role="status" aria-live="polite" hidden></div>
+          </section>
+        </aside>
+
+        <!-- 右侧模拟代码编辑器背景（弱化对比，突出左侧 360px 侧栏） -->
+        <section class="ide-editor" aria-hidden="true">
+          <div class="editor-tabs">
+            <div class="editor-tab active">
+              <span class="tab-ts">TSX</span>
+              <span>XCard.tsx</span>
+            </div>
+            <div class="editor-tab">
+              <span class="tab-less">LESS</span>
+              <span>index.less</span>
+            </div>
+            <div class="editor-tab">
+              <span class="tab-ts">TS</span>
+              <span>useXAction.ts</span>
+            </div>
+          </div>
+
+          <div class="editor-breadcrumb">
+            x &rsaquo; src &rsaquo; components &rsaquo; XCard.tsx
+          </div>
+
+          <pre class="editor-code"><code><span class="ln"> 1</span><span class="kw">import</span> <span class="id">React</span>, { <span class="id">useState</span> } <span class="kw">from</span> <span class="str">"react"</span>;
+<span class="ln"> 2</span><span class="kw">import</span> { <span class="ty">xItem</span>, <span class="ty">xUser</span> } <span class="kw">from</span> <span class="str">"../../../types/x"</span>;
+<span class="ln"> 3</span><span class="kw">import</span> <span class="id">XCardHeader</span> <span class="kw">from</span> <span class="str">"./XCardHeader"</span>;
+<span class="ln"> 4</span><span class="kw">import</span> <span class="id">XCardActions</span> <span class="kw">from</span> <span class="str">"./XCardActions"</span>;
+<span class="ln"> 5</span><span class="kw">import</span> <span class="id">XCardMedia</span> <span class="kw">from</span> <span class="str">"./XCardMedia"</span>;
+<span class="ln"> 6</span>
+<span class="ln"> 7</span><span class="cm">// 窄侧栏优先：扁平时间线、清晰操作层级、严格跟随编辑器主题变量</span>
+<span class="ln"> 8</span><span class="kw">export interface</span> <span class="ty">XCardProps</span> {
+<span class="ln"> 9</span>  <span class="id">item</span>: <span class="ty">xItem</span>;
+<span class="ln">10</span>  <span class="id">showImg</span>?: <span class="ty">boolean</span>;
+<span class="ln">11</span>  <span class="id">onUserClick</span>: (<span class="id">user</span>: <span class="ty">xUser</span>) =&gt; <span class="ty">void</span>;
+<span class="ln">12</span>  <span class="id">onTopicClick</span>: (<span class="id">topic</span>: <span class="ty">string</span>) =&gt; <span class="ty">void</span>;
+<span class="ln">13</span>  <span class="id">onTranslate</span>?: (<span class="id">item</span>: <span class="ty">xItem</span>) =&gt; <span class="ty">void</span>;
+<span class="ln">14</span>}
+<span class="ln">15</span>
+<span class="ln">16</span><span class="kw">const</span> <span class="fn">XCard</span>: <span class="ty">React.FC</span>&lt;<span class="ty">XCardProps</span>&gt; = ({
+<span class="ln">17</span>  <span class="id">item</span>,
+<span class="ln">18</span>  <span class="id">showImg</span> = <span class="kw">true</span>,
+<span class="ln">19</span>  <span class="id">onUserClick</span>,
+<span class="ln">20</span>  <span class="id">onTopicClick</span>,
+<span class="ln">21</span>}) =&gt; {
+<span class="ln">22</span>  <span class="kw">const</span> [<span class="id">expanded</span>, <span class="id">setExpanded</span>] = <span class="fn">useState</span>(<span class="kw">false</span>);
+<span class="ln">23</span>  <span class="kw">const</span> [<span class="id">activePanel</span>, <span class="id">setActivePanel</span>] = <span class="fn">useState</span>&lt;<span class="str">"comment"</span> | <span class="str">"repost"</span>&gt;();
+<span class="ln">24</span>
+<span class="ln">25</span>  <span class="kw">return</span> (
+<span class="ln">26</span>    &lt;<span class="tag">article</span> <span class="attr">className</span>=<span class="str">"x-timeline-item"</span>&gt;
+<span class="ln">27</span>      &lt;<span class="tag">XCardHeader</span> <span class="attr">item</span>={<span class="id">item</span>} <span class="attr">onUserClick</span>={<span class="id">onUserClick</span>} /&gt;
+<span class="ln">28</span>      &lt;<span class="tag">XCardMedia</span> <span class="attr">item</span>={<span class="id">item</span>} <span class="attr">showImg</span>={<span class="id">showImg</span>} /&gt;
+<span class="ln">29</span>      &lt;<span class="tag">XCardActions</span> <span class="attr">item</span>={<span class="id">item</span>} <span class="attr">activePanel</span>={<span class="id">activePanel</span>} /&gt;
+<span class="ln">30</span>    &lt;/<span class="tag">article</span>&gt;
+<span class="ln">31</span>  );
+<span class="ln">32</span>};
+<span class="ln">33</span>
+<span class="ln">34</span><span class="kw">export default</span> <span class="id">React</span>.<span class="fn">memo</span>(<span class="id">XCard</span>);</code></pre>
+
+          <div class="editor-note">
+            <div class="editor-note-title">本版侧栏优化要点</div>
+            <ul>
+              <li>顶栏收拢：搜索、发帖、刷新、主页与无图/字号全部一次触达，去掉右下角多层彩色悬浮球。</li>
+              <li>扁平时间线：去掉嵌套卡片边框和波浪线，正文字宽更大、行距更紧致，已关注弱化展示。</li>
+              <li>层级分明：搜索与主页整屏滑入，发帖用遮罩弹层，评论与转发收在独立底色区内。</li>
+              <li>严格走 <code>--vscode-*</code> 变量，默认 <code>ylw-dark</code>，无默认蓝与彩色 Tag。</li>
+            </ul>
+          </div>
+        </section>
+      </div>
+
+      <!-- 底部模拟状态栏 -->
+      <footer class="ide-statusbar" aria-hidden="true">
+        <div class="status-left">
+          <span>main*</span>
+          <span>SideThread</span>
+        </div>
+        <div class="status-right">
+          <span>UTF-8</span>
+          <span>TypeScript JSX</span>
+          <span id="statusThemeName">ylw-dark</span>
+        </div>
+      </footer>
+    </div>
+
+    <!-- 图片灯箱预览 -->
+    <div class="lightbox" id="lightbox" hidden>
+      <div class="lightbox-toolbar">
+        <span class="lightbox-caption" id="lightboxCaption">图片预览</span>
+        <div class="lightbox-actions">
+          <button type="button" class="btn btn-subtle btn-sm" id="btnLightboxZoom">放大</button>
+          <button type="button" class="btn btn-subtle btn-sm" id="btnLightboxClose">关闭</button>
+        </div>
+      </div>
+      <div class="lightbox-stage" id="lightboxStage"></div>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
