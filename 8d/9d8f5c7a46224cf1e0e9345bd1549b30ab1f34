@@ -1,12 +1,11 @@
-src/api/weread/readSession.ts
-  h_14565e8b179df6 6-7,17-18,48,63-65,103-104,110-111,145-146,158,174,213-214,231,233-235,255,258,272,281,286,315,326,333-335
-  s_47854fb36533ce::t_8ccee347fdc2a6 107-109,112,143-144,147
-src/Providers/wereadProvider.ts
-  s_47854fb36533ce::t_d0cf84372a4db5 134
-src/test/wereadReadSession.test.ts
-  s_47854fb36533ce::t_864ea20d1bf32a 60,66-68,74-93,121,128,329-407,410
 weread/src/App.tsx
-  s_47854fb36533ce::t_43fda23b3e98e1 163,178-181,309-338,406
+  s_5db1f1831d51bc::t_1c951945fe02b7 163,178-181,309-338,406
+src/Providers/wereadProvider.ts
+  s_16c6563db85aa9::t_cec96e296a9543 134
+src/api/weread/readSession.ts
+  s_16c6563db85aa9::t_59bde49d6e33f0 6-7,17-18,48,63-65,103-104,107-112,143-147,158,174,213-214,231,233-235,255,258,272,281,286,315,326,333-335
+src/test/wereadReadSession.test.ts
+  s_16c6563db85aa9::t_50fe6469cd436a 60,66-68,74-93,121,128,329-407,410
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -19,13 +18,21 @@ weread/src/App.tsx
     }
   },
   "sessions": {
-    "s_47854fb36533ce": {
+    "s_16c6563db85aa9": {
       "agent_id": {
         "tool": "cursor",
-        "id": "d1938f3f-88de-44f7-b6f9-d2607cad0eab",
+        "id": "0d1f32a7-8bc1-468f-bec1-17aa388087cf",
         "model": "unknown"
       },
-      "human_author": "AbnerSun <sunjj11@chinatelecom.cn>"
+      "human_author": "AbnerSun <sunyujiejohn@sina.com>"
+    },
+    "s_5db1f1831d51bc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29bac-700f-7330-ab0a-f2d8253d0736",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "AbnerSun <sunyujiejohn@sina.com>"
     }
   }
 }
