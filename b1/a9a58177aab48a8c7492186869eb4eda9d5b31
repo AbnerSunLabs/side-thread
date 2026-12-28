@@ -1,21 +1,22 @@
-CHANGELOG.md
-  s_5db1f1831d51bc::t_d0ab85e94bcae3 3-6
-src/test/wereadCatalog.test.ts
-  s_5db1f1831d51bc::t_c3b7ea15c7cc4b 113-116,127,132
-  s_5db1f1831d51bc::t_689319baa824a9 91-111,117-126,128-131,133-137
-  s_5db1f1831d51bc::t_e34d9f847f1478 112
-weread/src/App.tsx
-  s_5db1f1831d51bc::t_5b711ccff53545 1154-1155
 src/core/wereadCatalog.ts
-  s_5db1f1831d51bc::t_33e43b9b733acc 21-22,89-91,98,103,108
-  s_5db1f1831d51bc::t_e86be5bd825c18 96
-  s_5db1f1831d51bc::t_30c420ba98c92a 88,100,102,104-107
+  s_5db1f1831d51bc::t_24a06d78ea9624 21-22,88-91,96,98,100,102-108
+src/test/wereadCatalog.test.ts
+  s_5db1f1831d51bc::t_250bdbadcd1c9b 91-137
+weread/src/App.tsx
+  s_5db1f1831d51bc::t_a833f6cf068e09 1154-1155
+CHANGELOG.md
+  s_5db1f1831d51bc::t_f8468d62cb57c2 3-6
 ---
 {
   "schema_version": "authorship/3.0.0",
   "git_ai_version": "1.6.14",
   "base_commit_sha": "b1a9a58177aab48a8c7492186869eb4eda9d5b31",
   "prompts": {},
+  "humans": {
+    "h_245285a78fca97": {
+      "author": "AbnerSun <sunyujiejohn@sina.com>"
+    }
+  },
   "sessions": {
     "s_5db1f1831d51bc": {
       "agent_id": {
