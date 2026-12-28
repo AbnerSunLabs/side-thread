@@ -1,7 +1,33 @@
+package.json
+  s_0827449fdd886f::t_aade2675c53c51 6
+weread/package.json
+  s_5db1f1831d51bc::t_7d3683853b0961 4
+xiaoyuzhou/package.json
+  s_5db1f1831d51bc::t_48fb04d7035773 4
+CHANGELOG.md
+  s_5db1f1831d51bc::t_82c8d7693a32ca 1-9,14-35
 ---
 {
   "schema_version": "authorship/3.0.0",
   "git_ai_version": "1.6.14",
   "base_commit_sha": "8f3c2a321d8a59ed65429fdbeae22819476e0b55",
-  "prompts": {}
+  "prompts": {},
+  "sessions": {
+    "s_0827449fdd886f": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "4e1fef7d-3468-49b2-b218-e24169629156",
+        "model": "grok-4.7"
+      },
+      "human_author": "AbnerSun <sunyujiejohn@sina.com>"
+    },
+    "s_5db1f1831d51bc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29bac-700f-7330-ab0a-f2d8253d0736",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "AbnerSun <sunyujiejohn@sina.com>"
+    }
+  }
 }
