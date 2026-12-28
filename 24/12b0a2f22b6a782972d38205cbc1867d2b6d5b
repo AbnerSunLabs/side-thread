@@ -1,7 +1,7 @@
 .github/copilot-instructions.md
-  s_47854fb36533ce::t_0525a7872cd7b7 11
+  s_0827449fdd886f::t_3d2cd1b74337c6 11
 .versionrc
-  s_47854fb36533ce::t_ff1cd8b84c195f 4-31
+  s_0827449fdd886f::t_3345c5bc7c9619 4-31
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -9,13 +9,13 @@
   "base_commit_sha": "2412b0a2f22b6a782972d38205cbc1867d2b6d5b",
   "prompts": {},
   "sessions": {
-    "s_47854fb36533ce": {
+    "s_0827449fdd886f": {
       "agent_id": {
         "tool": "cursor",
-        "id": "d1938f3f-88de-44f7-b6f9-d2607cad0eab",
-        "model": "unknown"
+        "id": "4e1fef7d-3468-49b2-b218-e24169629156",
+        "model": "grok-4.7"
       },
-      "human_author": "AbnerSun <sunjj11@chinatelecom.cn>"
+      "human_author": "AbnerSun <sunyujiejohn@sina.com>"
     }
   }
 }
