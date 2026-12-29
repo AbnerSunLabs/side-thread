@@ -1,11 +1,11 @@
-src/core/wereadCatalog.ts
-  s_5db1f1831d51bc::t_24a06d78ea9624 21-22,88-91,96,98,100,102-108
+CHANGELOG.md
+  s_5db1f1831d51bc::t_f8468d62cb57c2 3-6
 src/test/wereadCatalog.test.ts
   s_5db1f1831d51bc::t_250bdbadcd1c9b 91-137
 weread/src/App.tsx
   s_5db1f1831d51bc::t_a833f6cf068e09 1154-1155
-CHANGELOG.md
-  s_5db1f1831d51bc::t_f8468d62cb57c2 3-6
+src/core/wereadCatalog.ts
+  s_5db1f1831d51bc::t_24a06d78ea9624 21-22,88-91,96,98,100,102-108
 ---
 {
   "schema_version": "authorship/3.0.0",
