@@ -1,0 +1,71 @@
+/* TouchFish 桌面端内置视图主题变量，完整映射 weRead 与 X 使用的 --vscode-* 变量 */
+:root,
+body[data-vscode-theme-kind="vscode-dark"] {
+  --vscode-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --vscode-editor-background: #1a1c22;
+  --vscode-editor-foreground: #abb2bf;
+  --vscode-foreground: #cfd4de;
+  --vscode-descriptionForeground: #88909f;
+  --vscode-icon-foreground: #a6aebf;
+  --vscode-textLink-foreground: #61afef;
+  --vscode-textLink-activeForeground: #82c4f8;
+  --vscode-chat-requestBorder: #2a2f3a;
+  --vscode-commandCenter-border: #323845;
+  --vscode-widget-border: #323845;
+  --vscode-chart-guide: #2c3240;
+  --vscode-breadcrumb-foreground: #9aa2b2;
+  --vscode-breadcrumbPicker-background: #20242c;
+  --vscode-activityBarTop-inactiveForeground: #88909f;
+  --vscode-button-background: #404754;
+  --vscode-button-hoverBackground: #4e5666;
+  --vscode-button-foreground: #f8fafd;
+  --vscode-button-border: #4e5666;
+  --vscode-button-secondaryBackground: #272b34;
+  --vscode-button-secondaryHoverBackground: #323744;
+  --vscode-button-secondaryForeground: #c7ccd6;
+  --vscode-dropdown-background: #20242c;
+  --vscode-dropdown-foreground: #cfd4de;
+  --vscode-input-background: #21252c;
+  --vscode-input-foreground: #cfd4de;
+  --vscode-input-border: #303642;
+  --vscode-list-hoverBackground: rgba(255, 255, 255, 0.045);
+  --vscode-list-activeSelectionBackground: rgba(97, 175, 239, 0.16);
+  --vscode-toolbar-hoverBackground: rgba(255, 255, 255, 0.07);
+  --vscode-scrollbarSlider-background: rgba(155, 164, 181, 0.24);
+  --vscode-scrollbarSlider-hoverBackground: rgba(155, 164, 181, 0.38);
+}
+
+body[data-vscode-theme-kind="vscode-light"] {
+  --vscode-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --vscode-editor-background: #ffffff;
+  --vscode-editor-foreground: #24292f;
+  --vscode-foreground: #1f2328;
+  --vscode-descriptionForeground: #656d76;
+  --vscode-icon-foreground: #57606a;
+  --vscode-textLink-foreground: #0969da;
+  --vscode-textLink-activeForeground: #0550ae;
+  --vscode-chat-requestBorder: #e7eaef;
+  --vscode-commandCenter-border: #d5dce3;
+  --vscode-widget-border: #d5dce3;
+  --vscode-chart-guide: #e7eaef;
+  --vscode-breadcrumb-foreground: #57606a;
+  --vscode-breadcrumbPicker-background: #ffffff;
+  --vscode-activityBarTop-inactiveForeground: #656d76;
+  --vscode-button-background: #2c323b;
+  --vscode-button-hoverBackground: #3e4652;
+  --vscode-button-foreground: #ffffff;
+  --vscode-button-border: #2c323b;
+  --vscode-button-secondaryBackground: #f1f3f6;
+  --vscode-button-secondaryHoverBackground: #e6e9ef;
+  --vscode-button-secondaryForeground: #24292f;
+  --vscode-dropdown-background: #ffffff;
+  --vscode-dropdown-foreground: #1f2328;
+  --vscode-input-background: #f6f8fa;
+  --vscode-input-foreground: #1f2328;
+  --vscode-input-border: #d4dbe2;
+  --vscode-list-hoverBackground: rgba(15, 23, 42, 0.04);
+  --vscode-list-activeSelectionBackground: rgba(9, 105, 218, 0.12);
+  --vscode-toolbar-hoverBackground: rgba(15, 23, 42, 0.06);
+  --vscode-scrollbarSlider-background: rgba(100, 116, 139, 0.28);
+  --vscode-scrollbarSlider-hoverBackground: rgba(100, 116, 139, 0.45);
+}

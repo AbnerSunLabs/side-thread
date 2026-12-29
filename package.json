@@ -243,7 +243,12 @@
 		"build-webviews": "pnpm --filter xiaoyuzhou build && pnpm --filter weread build && pnpm --filter x build",
 		"build-publish": "pnpm vsix && pnpm changelog && pnpm run publish",
 		"dev": "concurrently -n XIAOYUZHOU,WEREAD,X -c white,blue,yellow \"pnpm --filter xiaoyuzhou dev\" \"pnpm --filter weread dev\" \"pnpm --filter x dev\"",
-		"update-x-ids": "node tools/update_x_ids.js"
+		"update-x-ids": "node tools/update_x_ids.js",
+		"desktop:build": "pnpm --filter weread build && pnpm --filter x build && pnpm --filter touchfish-desktop build",
+		"desktop:dev": "pnpm desktop:build && pnpm --filter touchfish-desktop exec electron .",
+		"desktop:test": "pnpm --filter touchfish-desktop test",
+		"desktop:package:mac": "pnpm desktop:build && pnpm --filter touchfish-desktop package:mac",
+		"desktop:install:mac": "pnpm desktop:build && pnpm --filter touchfish-desktop install:mac"
 	},
 	"devDependencies": {
 		"@eslint/js": "9.30.1",

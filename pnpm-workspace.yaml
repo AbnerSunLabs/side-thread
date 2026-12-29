@@ -2,10 +2,12 @@ packages:
   - "weread"
   - "xiaoyuzhou"
   - "x"
+  - "desktop"
 allowBuilds:
   "@vscode/vsce-sign": true
   bufferutil: true
   canvas: true
+  electron: true
   esbuild: true
   keytar: true
   utf-8-validate: true

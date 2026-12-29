@@ -45,6 +45,25 @@ https://open-vsx.org/extension/ylw/side-thread
 
 ## 🛠️ 安装
 
+### 独立 macOS 桌面客户端（TouchFish）
+
+无需打开编辑器，直接复用微信读书与 X 真实能力，支持内置官方登录窗（微信读书扫码 / X 网页登录）与手动粘贴凭据兜底，账号凭据通过 macOS 钥匙串加密保存：
+
+```bash
+# 开发运行
+pnpm desktop:dev
+
+# 打包 macOS 应用（产物位于 desktop/release/TouchFish.app）
+pnpm desktop:package:mac
+
+# 打包并安装到 /Applications/TouchFish.app
+pnpm desktop:install:mac
+```
+
+常用快捷键：`⌘1` 切换微信读书、`⌘2` 切换 X、`⌘⇧T` 切换深浅色、`⌘⇧P` 窗口置顶、`⌘,` 打开账号与偏好设置。
+
+### 编辑器扩展（SideThread）
+
 1. 打开 **编辑器**。
 2. 进入 **扩展** 视图 (`Ctrl+Shift+X`)。
 3. 搜索 `SideThread`。

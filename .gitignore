@@ -18,6 +18,9 @@ x/dist
 weread/dist
 netease/dist
 douyin/dist
+desktop/dist
+desktop/dist-test
+desktop/release
 
 # Old / current vsix names
 touchfish-*.vsix

@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist-test",
+    "rootDir": ".."
+  },
+  "include": [
+    "src/main/protocol.ts",
+    "src/main/secretStore.ts",
+    "src/services/wereadService.ts",
+    "src/services/xService.ts",
+    "test/**/*.test.ts",
+    "../types/**/*.ts"
+  ]
+}
