@@ -5,6 +5,8 @@ import {
   app,
   BrowserWindow,
   ipcMain,
+  Menu,
+  nativeTheme,
   net,
   protocol,
   safeStorage,
@@ -41,8 +43,9 @@ import { WereadDesktopService, type WebviewMessage } from "../services/wereadSer
 import { XDesktopService } from "../services/xService";
 import { downloadXImageWithSaveDialog } from "../services/imageDownload";
 
-const RAIL_WIDTH = 48;
-const TOPBAR_HEIGHT = 38;
+const TOPBAR_HEIGHT = 48;
+const CANVAS_INSET = 8;
+const CANVAS_RADIUS = 12;
 const PROTOCOL_SCHEME = "touchfish";
 
 const WEREAD_ALLOWED_COMMANDS = new Set([
@@ -420,8 +423,11 @@ class TouchFishDesktopApp {
     });
 
     view.setBackgroundColor(
-      this.store.getPreferences().theme === "light" ? "#ffffff" : "#1a1c22",
+      this.store.getPreferences().theme === "light" ? "#ffffff" : "#16181e",
     );
+    if (typeof view.setBorderRadius === "function") {
+      view.setBorderRadius(CANVAS_RADIUS);
+    }
 
     view.webContents.setWindowOpenHandler(({ url }) => {
       if (isSafeExternalUrl(url)) {
@@ -494,10 +500,10 @@ class TouchFishDesktopApp {
     if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
     const [width, height] = this.mainWindow.getContentSize();
     const bounds = {
-      x: RAIL_WIDTH,
+      x: CANVAS_INSET,
       y: TOPBAR_HEIGHT,
-      width: Math.max(0, width - RAIL_WIDTH),
-      height: Math.max(0, height - TOPBAR_HEIGHT),
+      width: Math.max(0, width - CANVAS_INSET * 2),
+      height: Math.max(0, height - TOPBAR_HEIGHT - CANVAS_INSET),
     };
 
     const active = this.store.getPreferences().activeApp;
@@ -545,8 +551,11 @@ class TouchFishDesktopApp {
 
   private setTheme(theme: DesktopTheme) {
     this.store.updatePreferences({ theme });
-    const bg = theme === "light" ? "#ffffff" : "#1a1c22";
-    this.mainWindow?.setBackgroundColor(bg);
+    nativeTheme.themeSource = theme;
+    const bg = theme === "light" ? "#ffffff" : "#16181e";
+    if (process.platform !== "darwin") {
+      this.mainWindow?.setBackgroundColor(bg);
+    }
     this.wereadView?.setBackgroundColor(bg);
     this.xView?.setBackgroundColor(bg);
     this.sendToView("weread", { command: "TOUCHFISH_SET_THEME", payload: theme });
@@ -767,6 +776,79 @@ class TouchFishDesktopApp {
     ipcMain.handle("touchfish:shell:reload-active", (event) => {
       this.assertShellSender(event);
       this.reloadActiveView();
+    });
+
+    ipcMain.handle("touchfish:shell:open-quick-menu", (event, pos?: unknown) => {
+      this.assertShellSender(event);
+      if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+      const prefs = this.store.getPreferences();
+      const record = pos && typeof pos === "object" ? (pos as Record<string, unknown>) : {};
+      const x = typeof record.x === "number" && Number.isFinite(record.x) ? Math.round(record.x) : undefined;
+      const y = typeof record.y === "number" && Number.isFinite(record.y) ? Math.round(record.y) : undefined;
+
+      // 使用 macOS 原生毛玻璃弹出菜单，天然浮于 WebContentsView 之上且零遮挡
+      const quickMenu = Menu.buildFromTemplate([
+        {
+          label: "刷新当前页面",
+          accelerator: "CmdOrCtrl+R",
+          click: () => {
+            this.reloadActiveView();
+            this.notifyShell("已刷新");
+          },
+        },
+        { type: "separator" },
+        {
+          label: "深色外观",
+          type: "radio",
+          checked: prefs.theme === "dark",
+          click: () => this.setTheme("dark"),
+        },
+        {
+          label: "浅色外观",
+          type: "radio",
+          checked: prefs.theme === "light",
+          click: () => this.setTheme("light"),
+        },
+        { type: "separator" },
+        {
+          label: "显示图片",
+          type: "checkbox",
+          checked: prefs.showImg,
+          click: (item) => this.setShowImg(item.checked),
+        },
+        {
+          label: `加大字号（当前 ${prefs.fontSize}）`,
+          enabled: prefs.fontSize < 24,
+          click: () => this.setFontSize(prefs.fontSize + 1),
+        },
+        {
+          label: "减小字号",
+          enabled: prefs.fontSize > 12,
+          click: () => this.setFontSize(prefs.fontSize - 1),
+        },
+        {
+          label: "窗口始终置顶",
+          type: "checkbox",
+          checked: prefs.alwaysOnTop,
+          click: (item) => {
+            this.setAlwaysOnTop(item.checked);
+            this.notifyShell(item.checked ? "已置顶" : "已取消置顶");
+          },
+        },
+        { type: "separator" },
+        {
+          label: "账号与完整偏好…",
+          accelerator: "CmdOrCtrl+,",
+          click: () => {
+            this.mainWindow?.webContents.send("touchfish:shell:open-settings");
+          },
+        },
+      ]);
+
+      quickMenu.popup({
+        window: this.mainWindow,
+        ...(x !== undefined && y !== undefined ? { x, y } : {}),
+      });
     });
 
     ipcMain.handle("touchfish:shell:open-login", async (event, target: unknown) => {
@@ -990,7 +1072,9 @@ class TouchFishDesktopApp {
   private createMainWindow() {
     const prefs = this.store.getPreferences();
     const bounds = clampWindowBoundsToDisplays(prefs.windowBounds);
-    const bg = prefs.theme === "light" ? "#ffffff" : "#1a1c22";
+    const isMac = process.platform === "darwin";
+    nativeTheme.themeSource = prefs.theme;
+    const bg = isMac ? "#00000000" : prefs.theme === "light" ? "#ffffff" : "#16181e";
 
     this.modalOpen = false;
     this.mainWindow = new BrowserWindow({
@@ -1002,8 +1086,14 @@ class TouchFishDesktopApp {
       minHeight: 520,
       title: "TouchFish",
       backgroundColor: bg,
-      titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
-      trafficLightPosition: process.platform === "darwin" ? { x: 12, y: 11 } : undefined,
+      ...(isMac
+        ? {
+            vibrancy: "under-window" as const,
+            visualEffectState: "active" as const,
+          }
+        : {}),
+      titleBarStyle: isMac ? "hiddenInset" : "default",
+      trafficLightPosition: isMac ? { x: 14, y: 17 } : undefined,
       alwaysOnTop: prefs.alwaysOnTop,
       show: false,
       webPreferences: {

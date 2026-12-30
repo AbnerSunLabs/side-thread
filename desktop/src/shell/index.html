@@ -13,247 +13,197 @@
   <body>
     <div class="app-shell">
       <header class="titlebar">
-        <div class="titlebar-left">
-          <span class="titlebar-app">TouchFish</span>
-          <span class="titlebar-sep">·</span>
-          <span class="titlebar-section" id="titleSection">微信读书</span>
+        <!-- 左侧留给 macOS 红黄绿灯，保持对称居中 -->
+        <div class="titlebar-spacer" aria-hidden="true"></div>
+
+        <!-- 中间液态玻璃悬浮胶囊（微信读书 | X），消息提示出现时平滑切为灵动玻璃胶囊 -->
+        <div class="titlebar-center">
+          <div class="glass-capsule" id="glassCapsule" data-active="weread" role="tablist" aria-label="应用切换">
+            <div class="capsule-thumb" aria-hidden="true"></div>
+            <button
+              type="button"
+              class="capsule-btn active"
+              id="railWeread"
+              data-app="weread"
+              role="tab"
+              aria-selected="true"
+              title="微信读书 (⌘1)"
+            >
+              微信读书
+            </button>
+            <button
+              type="button"
+              class="capsule-btn"
+              id="railX"
+              data-app="x"
+              role="tab"
+              aria-selected="false"
+              title="X (⌘2)"
+            >
+              X
+            </button>
+          </div>
+
+          <div class="titlebar-notice" id="titleNotice" hidden>
+            <span class="notice-text" id="noticeText"></span>
+            <button type="button" class="notice-action" id="noticeAction" hidden>去登录</button>
+          </div>
         </div>
 
-        <div class="titlebar-notice" id="titleNotice" hidden>
-          <span class="notice-text" id="noticeText"></span>
-          <button type="button" class="notice-action" id="noticeAction" hidden>去登录</button>
-        </div>
-
+        <!-- 右侧严格保留 2 颗液态玻璃圆钮（置顶 + 更多菜单），360px 贴边窗零拥挤 -->
         <div class="titlebar-actions">
           <button
             type="button"
-            class="login-pill"
-            id="quickLoginBtn"
-            title="登录当前应用账号"
-            hidden
-          >
-            登录
-          </button>
-          <button
-            type="button"
-            class="icon-btn"
-            id="btnReload"
-            title="刷新当前页面 (⌘R)"
-            aria-label="刷新当前页面"
-          >
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-              <path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7" stroke-linecap="round" />
-              <path d="M13.5 2.5v2.8h-2.8" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="icon-btn"
+            class="orb-btn"
             id="btnPin"
             title="窗口置顶 (⌘⇧P)"
             aria-label="窗口置顶"
             aria-pressed="false"
           >
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
-              <path d="M5.5 2.5h5l-.8 4 2.1 2.1v1.1H4.2V8.6l2.1-2.1-.8-4Z" stroke-linejoin="round" />
-              <path d="M8 9.7V14" stroke-linecap="round" />
+            <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 3h6l-.8 4.4 2.3 2.1v1.2H4.5V9.5l2.3-2.1L6 3Z" />
+              <path d="M9 10.7V15.5" />
             </svg>
           </button>
           <button
             type="button"
-            class="icon-btn"
-            id="btnTheme"
-            title="切换浅色 (⌘⇧T)"
-            aria-label="切换浅色"
-          >
-            <svg class="icon-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
-              <circle cx="8" cy="8" r="3.1" />
-              <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" stroke-linecap="round" />
-            </svg>
-            <svg class="icon-moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
-              <path d="M13.2 9.4A5.4 5.4 0 1 1 6.6 2.8 4.3 4.3 0 0 0 13.2 9.4Z" stroke-linejoin="round" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="icon-btn"
-            id="btnSettings"
-            title="账号与偏好设置 (⌘,)"
-            aria-label="账号与偏好设置"
+            class="orb-btn"
+            id="btnMore"
+            title="更多操作与账号设置 (⌘,)"
+            aria-label="更多操作与账号设置"
             aria-pressed="false"
           >
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
-              <circle cx="8" cy="5.5" r="2.6" />
-              <path d="M3 13.5c.7-2.2 2.6-3.5 5-3.5s4.3 1.3 5 3.5" stroke-linecap="round" />
+            <svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+              <circle cx="4.2" cy="9" r="1.4" />
+              <circle cx="9" cy="9" r="1.4" />
+              <circle cx="13.8" cy="9" r="1.4" />
             </svg>
           </button>
         </div>
       </header>
 
-      <div class="workspace">
-        <nav class="rail" aria-label="应用切换">
-          <div class="rail-top">
-            <button
-              type="button"
-              class="rail-btn active"
-              id="railWeread"
-              data-app="weread"
-              title="微信读书 (⌘1)"
-              aria-label="微信读书"
-            >
-              <svg viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true">
-                <path d="M557.5 198.1L121.1 439.6c-52.4 29-84.9 84.2-84.9 144.1 0 62.3 36.2 120.4 92.5 148l348.6 165.7c7.7 3.7 16 5.5 24.3 5.5 10 0 19.9-2.6 28.7-7.9l457.6-269.3V378.8L557.5 198.1z m3.4 63.9L897 403.1 504.4 634.8l-317.2-166L560.9 262z m-59 583.2L153.6 679.7c-36.4-17.8-59.9-55.6-59.9-96.1 0-31 13.5-59.8 36.1-79.9l347.9 182.1c8.3 4.3 17.3 6.5 26.3 6.5 9.9 0 19.8-2.6 28.7-7.9l397.5-234.1v142.3L501.9 845.2z" />
-                <path d="M507.7 347.3L713 444.9l56.6-42.6-196.1-92.5z" />
-              </svg>
-              <span class="status-dot" id="dotWeread"></span>
-            </button>
-
-            <button
-              type="button"
-              class="rail-btn"
-              id="railX"
-              data-app="x"
-              title="X (⌘2)"
-              aria-label="X"
-            >
-              <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                <path d="M11.6 8.9 16.5 3.2h-1.2l-4.2 4.9-3.4-4.9H3.7l5.1 7.4-5.1 6h1.2l4.4-5.2 3.6 5.2h4l-5.3-7.7Zm-1.6 1.8-.5-.7L5.3 4.1h1.8l3.4 4.8.5.7 4.4 6.2h-1.8l-3.6-5.1Z" />
-              </svg>
-              <span class="status-dot" id="dotX"></span>
-            </button>
-          </div>
-
-          <div class="rail-bottom">
-            <button
-              type="button"
-              class="rail-btn"
-              id="railSettings"
-              title="账号与偏好设置 (⌘,)"
-              aria-label="账号与偏好设置"
-            >
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                <circle cx="10" cy="10" r="2.8" />
-                <path d="M10 3v1.8M10 15.2V17M3 10h1.8M15.2 10H17M5 5l1.3 1.3M13.7 13.7 15 15M15 5l-1.3 1.3M6.3 13.7 5 15" stroke-linecap="round" />
-              </svg>
-            </button>
-          </div>
-        </nav>
-
-        <main class="stage">
+      <!-- 浮岛画布区：四周留 8px 毛玻璃呼吸边框，内嵌页面圆角对齐 -->
+      <main class="stage">
+        <div class="canvas-surface">
           <div class="stage-placeholder" id="stagePlaceholder">
             <span class="muted">正在加载内容…</span>
           </div>
 
-          <!-- 账号与偏好设置面板（打开时隐藏 WebContentsView，避免层级遮挡） -->
+          <!-- 账号与偏好设置 Sheet（打开时隐藏 WebContentsView，原生苹果分组列表） -->
           <section class="settings-panel" id="settingsPanel" hidden>
             <div class="settings-header">
-              <h2>账号与偏好</h2>
-              <button type="button" class="btn btn-subtle" id="btnCloseSettings">返回内容</button>
+              <h2>账号与偏好设置</h2>
+              <button type="button" class="btn btn-primary btn-sm" id="btnCloseSettings">完成</button>
             </div>
 
             <div class="settings-body">
-              <div class="card" id="cardWeread">
-                <div class="card-head">
-                  <div>
-                    <div class="card-title">微信读书</div>
-                    <div class="card-desc">同步书架、章节阅读、划线想法与阅读时长</div>
+              <div>
+                <div class="group-label">账号</div>
+                <div class="grouped-list">
+                  <div class="account-block" id="cardWeread">
+                    <div class="card-head">
+                      <div>
+                        <div class="card-title">微信读书</div>
+                        <div class="card-desc">书架、章节阅读、划线想法与阅读时长</div>
+                      </div>
+                      <span class="badge" id="badgeWeread">未登录</span>
+                    </div>
+                    <div class="card-actions">
+                      <button type="button" class="btn btn-primary" id="btnLoginWeread">扫码登录</button>
+                      <button type="button" class="btn btn-subtle" id="btnToggleManualWeread">手动粘贴</button>
+                      <button type="button" class="btn btn-danger-ghost" id="btnLogoutWeread" hidden>退出登录</button>
+                    </div>
+                    <form class="manual-form" id="formManualWeread" hidden>
+                      <label class="field-label" for="inputWereadCookie">微信读书 Cookie</label>
+                      <textarea
+                        id="inputWereadCookie"
+                        rows="3"
+                        placeholder="粘贴包含 wr_vid 与 wr_skey 的 Cookie 字符串…"
+                      ></textarea>
+                      <div class="manual-actions">
+                        <button type="submit" class="btn btn-primary btn-sm">保存凭据</button>
+                      </div>
+                    </form>
                   </div>
-                  <span class="badge" id="badgeWeread">未登录</span>
-                </div>
-                <div class="card-actions">
-                  <button type="button" class="btn btn-primary" id="btnLoginWeread">扫码登录微信读书</button>
-                  <button type="button" class="btn btn-ghost" id="btnToggleManualWeread">手动粘贴凭据</button>
-                  <button type="button" class="btn btn-danger-ghost" id="btnLogoutWeread" hidden>退出登录</button>
-                </div>
-                <form class="manual-form" id="formManualWeread" hidden>
-                  <label class="field-label" for="inputWereadCookie">微信读书 Cookie</label>
-                  <textarea
-                    id="inputWereadCookie"
-                    rows="3"
-                    placeholder="粘贴包含 wr_vid 与 wr_skey 的 Cookie 字符串…"
-                  ></textarea>
-                  <div class="manual-actions">
-                    <button type="submit" class="btn btn-primary btn-sm">保存凭据</button>
+
+                  <div class="account-block" id="cardX">
+                    <div class="card-head">
+                      <div>
+                        <div class="card-title">X</div>
+                        <div class="card-desc">时间线、搜索、发帖传图、互动与翻译</div>
+                      </div>
+                      <span class="badge" id="badgeX">未登录</span>
+                    </div>
+                    <div class="card-actions">
+                      <button type="button" class="btn btn-primary" id="btnLoginX">网页登录</button>
+                      <button type="button" class="btn btn-subtle" id="btnToggleManualX">粘贴 cURL / 凭据</button>
+                      <button type="button" class="btn btn-danger-ghost" id="btnLogoutX" hidden>退出登录</button>
+                    </div>
+                    <form class="manual-form" id="formManualX" hidden>
+                      <label class="field-label" for="inputXCookie">X Cookie（或直接粘贴浏览器「复制为 cURL」）</label>
+                      <textarea
+                        id="inputXCookie"
+                        rows="3"
+                        placeholder="粘贴包含 auth_token 与 ct0 的 Cookie，或直接粘贴浏览器复制的 cURL 命令…"
+                      ></textarea>
+                      <label class="field-label" for="inputXAuth">X Authorization（粘贴 cURL 时可留空）</label>
+                      <input
+                        id="inputXAuth"
+                        type="password"
+                        autocomplete="off"
+                        placeholder="Bearer AAAA...（可不带 Bearer 前缀）"
+                      />
+                      <div class="manual-actions">
+                        <button type="submit" class="btn btn-primary btn-sm">保存凭据</button>
+                      </div>
+                    </form>
                   </div>
-                </form>
+                </div>
               </div>
 
-              <div class="card" id="cardX">
-                <div class="card-head">
-                  <div>
-                    <div class="card-title">X</div>
-                    <div class="card-desc">推荐/关注时间线、搜索、发帖传图、互动与翻译</div>
+              <div>
+                <div class="group-label">外观与阅读</div>
+                <div class="grouped-list">
+                  <div class="pref-row">
+                    <span>外观</span>
+                    <div class="seg-group">
+                      <button type="button" class="seg-btn" id="prefThemeDark">深色</button>
+                      <button type="button" class="seg-btn" id="prefThemeLight">浅色</button>
+                    </div>
                   </div>
-                  <span class="badge" id="badgeX">未登录</span>
-                </div>
-                <div class="card-actions">
-                  <button type="button" class="btn btn-primary" id="btnLoginX">官方网页登录 X</button>
-                  <button type="button" class="btn btn-ghost" id="btnToggleManualX">手动粘贴凭据</button>
-                  <button type="button" class="btn btn-danger-ghost" id="btnLogoutX" hidden>退出登录</button>
-                </div>
-                <form class="manual-form" id="formManualX" hidden>
-                  <label class="field-label" for="inputXCookie">X Cookie（或直接粘贴浏览器「复制为 cURL」）</label>
-                  <textarea
-                    id="inputXCookie"
-                    rows="3"
-                    placeholder="粘贴包含 auth_token 与 ct0 的 Cookie，或直接粘贴浏览器复制的 cURL 命令…"
-                  ></textarea>
-                  <label class="field-label" for="inputXAuth">X Authorization（粘贴 cURL 时可留空）</label>
-                  <input
-                    id="inputXAuth"
-                    type="password"
-                    autocomplete="off"
-                    placeholder="Bearer AAAA...（可不带 Bearer 前缀）"
-                  />
-                  <div class="manual-actions">
-                    <button type="submit" class="btn btn-primary btn-sm">保存凭据</button>
+                  <div class="pref-row">
+                    <span>显示图片</span>
+                    <label class="switch">
+                      <input type="checkbox" id="prefShowImg" aria-label="显示图片" />
+                      <span class="switch-slider"></span>
+                    </label>
                   </div>
-                </form>
-              </div>
-
-              <div class="card">
-                <div class="card-head">
-                  <div class="card-title">阅读与窗口偏好</div>
-                </div>
-                <div class="pref-row">
-                  <span>界面主题</span>
-                  <div class="seg-group">
-                    <button type="button" class="seg-btn" id="prefThemeDark">深色</button>
-                    <button type="button" class="seg-btn" id="prefThemeLight">浅色</button>
+                  <div class="pref-row">
+                    <span>正文字号</span>
+                    <div class="stepper">
+                      <button type="button" class="stepper-btn" id="prefFontDec">A-</button>
+                      <span class="stepper-val" id="prefFontVal">14</span>
+                      <button type="button" class="stepper-btn" id="prefFontInc">A+</button>
+                    </div>
                   </div>
-                </div>
-                <div class="pref-row">
-                  <span>显示图片</span>
-                  <label class="switch">
-                    <input type="checkbox" id="prefShowImg" aria-label="显示图片" />
-                    <span class="switch-slider"></span>
-                  </label>
-                </div>
-                <div class="pref-row">
-                  <span>全局字号</span>
-                  <div class="stepper">
-                    <button type="button" class="stepper-btn" id="prefFontDec">A-</button>
-                    <span class="stepper-val" id="prefFontVal">14</span>
-                    <button type="button" class="stepper-btn" id="prefFontInc">A+</button>
+                  <div class="pref-row">
+                    <span>窗口始终置顶</span>
+                    <label class="switch">
+                      <input type="checkbox" id="prefAlwaysOnTop" aria-label="窗口始终置顶" />
+                      <span class="switch-slider"></span>
+                    </label>
                   </div>
-                </div>
-                <div class="pref-row">
-                  <span>窗口始终置顶</span>
-                  <label class="switch">
-                    <input type="checkbox" id="prefAlwaysOnTop" aria-label="窗口始终置顶" />
-                    <span class="switch-slider"></span>
-                  </label>
                 </div>
               </div>
 
               <p class="security-note">
-                账号凭据仅通过 macOS 系统钥匙串加密保存，不写入明文文件，也不会上传到任何第三方服务。
+                账号凭据仅通过 macOS 系统钥匙串加密保存，不写入明文文件。按 Esc 或点「完成」返回内容。
                 <span id="versionLabel"></span>
               </p>
             </div>
           </section>
-        </main>
-      </div>
+        </div>
+      </main>
     </div>
 
     <script src="./shell.js"></script>

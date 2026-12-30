@@ -4,20 +4,15 @@
 
   const el = {
     html: document.documentElement,
-    titleSection: document.getElementById("titleSection"),
+    glassCapsule: document.getElementById("glassCapsule"),
     titleNotice: document.getElementById("titleNotice"),
     noticeText: document.getElementById("noticeText"),
     noticeAction: document.getElementById("noticeAction"),
-    quickLoginBtn: document.getElementById("quickLoginBtn"),
-    btnReload: document.getElementById("btnReload"),
     btnPin: document.getElementById("btnPin"),
-    btnTheme: document.getElementById("btnTheme"),
-    btnSettings: document.getElementById("btnSettings"),
+    btnMore: document.getElementById("btnMore"),
     railWeread: document.getElementById("railWeread"),
     railX: document.getElementById("railX"),
-    railSettings: document.getElementById("railSettings"),
-    dotWeread: document.getElementById("dotWeread"),
-    dotX: document.getElementById("dotX"),
+    stagePlaceholder: document.getElementById("stagePlaceholder"),
     settingsPanel: document.getElementById("settingsPanel"),
     btnCloseSettings: document.getElementById("btnCloseSettings"),
     cardWeread: document.getElementById("cardWeread"),
@@ -63,24 +58,28 @@
     }
   }
 
+  function hideNotice() {
+    el.titleNotice.hidden = true;
+    el.glassCapsule.classList.remove("is-suppressed");
+    pendingAuthApp = null;
+  }
+
   function showNotice(text, level = "info", authApp = null) {
     el.noticeText.textContent = text;
     el.titleNotice.classList.toggle("is-error", level === "error");
     pendingAuthApp = authApp || null;
     el.noticeAction.hidden = !pendingAuthApp;
     el.titleNotice.hidden = false;
+    el.glassCapsule.classList.add("is-suppressed");
 
     if (noticeTimer) clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => {
-      el.titleNotice.hidden = true;
-      pendingAuthApp = null;
-    }, authApp ? 8000 : 3200);
+    noticeTimer = setTimeout(hideNotice, authApp ? 6500 : 2600);
   }
 
   function syncSettingsDom() {
     el.settingsPanel.hidden = !settingsOpen;
-    el.btnSettings.setAttribute("aria-pressed", String(settingsOpen));
-    el.railSettings.classList.toggle("active", settingsOpen);
+    el.stagePlaceholder.hidden = settingsOpen;
+    el.btnMore.setAttribute("aria-pressed", String(settingsOpen));
     el.cardWeread.classList.toggle("is-highlighted", settingsOpen && highlightedApp === "weread");
     el.cardX.classList.toggle("is-highlighted", settingsOpen && highlightedApp === "x");
     if (!settingsOpen) {
@@ -100,7 +99,6 @@
   function render() {
     if (!snapshot) return;
 
-    // 同步主进程 modalOpen（例如通过菜单或快捷键切换应用时自动收起设置面板）
     if (typeof snapshot.modalOpen === "boolean" && snapshot.modalOpen !== settingsOpen) {
       settingsOpen = snapshot.modalOpen;
       syncSettingsDom();
@@ -108,26 +106,17 @@
 
     const isLight = snapshot.theme === "light";
     el.html.setAttribute("data-theme", snapshot.theme);
-    el.btnTheme.title = isLight ? "切换深色 (⌘⇧T)" : "切换浅色 (⌘⇧T)";
-    el.btnTheme.setAttribute("aria-label", isLight ? "切换深色" : "切换浅色");
 
-    el.titleSection.textContent =
-      snapshot.activeApp === "weread" ? "微信读书" : "X";
-
-    el.railWeread.classList.toggle("active", !settingsOpen && snapshot.activeApp === "weread");
-    el.railX.classList.toggle("active", !settingsOpen && snapshot.activeApp === "x");
-
-    el.dotWeread.classList.toggle("online", snapshot.auth.weread);
-    el.dotX.classList.toggle("online", snapshot.auth.x);
-
-    const activeAuthed = snapshot.auth[snapshot.activeApp];
-    el.quickLoginBtn.hidden = activeAuthed;
-    el.quickLoginBtn.textContent = "登录";
-    el.quickLoginBtn.title =
-      snapshot.activeApp === "weread" ? "登录微信读书" : "登录 X";
+    el.glassCapsule.setAttribute("data-active", snapshot.activeApp);
+    const isWeread = snapshot.activeApp === "weread";
+    el.railWeread.classList.toggle("active", isWeread);
+    el.railWeread.setAttribute("aria-selected", String(isWeread));
+    el.railX.classList.toggle("active", !isWeread);
+    el.railX.setAttribute("aria-selected", String(!isWeread));
 
     el.btnPin.classList.toggle("is-active", snapshot.alwaysOnTop);
     el.btnPin.setAttribute("aria-pressed", String(snapshot.alwaysOnTop));
+    el.btnPin.title = snapshot.alwaysOnTop ? "已置顶，点击取消 (⌘⇧P)" : "窗口置顶 (⌘⇧P)";
 
     el.badgeWeread.textContent = snapshot.auth.weread ? "已登录" : "未登录";
     el.badgeWeread.classList.toggle("online", snapshot.auth.weread);
@@ -164,54 +153,40 @@
   }
 
   el.railWeread.addEventListener("click", async () => {
+    hideNotice();
     snapshot = await api.switchApp("weread");
     render();
   });
 
   el.railX.addEventListener("click", async () => {
+    hideNotice();
     snapshot = await api.switchApp("x");
     render();
-  });
-
-  el.btnSettings.addEventListener("click", () => {
-    void setSettingsOpen(!settingsOpen);
-  });
-
-  el.railSettings.addEventListener("click", () => {
-    void setSettingsOpen(!settingsOpen);
   });
 
   el.btnCloseSettings.addEventListener("click", () => {
     void setSettingsOpen(false);
   });
 
-  el.quickLoginBtn.addEventListener("click", () => {
-    if (!snapshot) return;
-    void setSettingsOpen(true, snapshot.activeApp);
-  });
-
   el.noticeAction.addEventListener("click", () => {
     const target = pendingAuthApp || snapshot?.activeApp || "weread";
-    el.titleNotice.hidden = true;
+    hideNotice();
     void setSettingsOpen(true, target);
-  });
-
-  el.btnReload.addEventListener("click", () => {
-    void api.reloadActiveView();
-    showNotice("正在刷新当前页面…");
   });
 
   el.btnPin.addEventListener("click", async () => {
     if (!snapshot) return;
     snapshot = await api.setAlwaysOnTop(!snapshot.alwaysOnTop);
     render();
-    showNotice(snapshot.alwaysOnTop ? "窗口已置顶" : "已取消窗口置顶");
+    showNotice(snapshot.alwaysOnTop ? "已置顶" : "已取消置顶");
   });
 
-  el.btnTheme.addEventListener("click", async () => {
-    if (!snapshot) return;
-    snapshot = await api.setTheme(snapshot.theme === "light" ? "dark" : "light");
-    render();
+  el.btnMore.addEventListener("click", () => {
+    const rect = el.btnMore.getBoundingClientRect();
+    void api.openQuickMenu({
+      x: Math.round(rect.left),
+      y: Math.round(rect.bottom + 6),
+    });
   });
 
   el.btnLoginWeread.addEventListener("click", () => void runLogin("weread"));

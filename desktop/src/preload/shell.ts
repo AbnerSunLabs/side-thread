@@ -38,6 +38,8 @@ const shellApi = {
   setModalOpen: (open: boolean): Promise<ShellSnapshot> =>
     ipcRenderer.invoke("touchfish:shell:set-modal-open", open),
   reloadActiveView: (): Promise<void> => ipcRenderer.invoke("touchfish:shell:reload-active"),
+  openQuickMenu: (pos?: { x?: number; y?: number }): Promise<void> =>
+    ipcRenderer.invoke("touchfish:shell:open-quick-menu", pos),
   openLogin: (app: ShellAppId): Promise<{ ok: boolean; canceled?: boolean; error?: string }> =>
     ipcRenderer.invoke("touchfish:shell:open-login", app),
   saveManualWeread: (cookie: string): Promise<{ ok: boolean; error?: string }> =>

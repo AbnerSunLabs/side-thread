@@ -1,41 +1,51 @@
+/* TouchFish macOS 26 Liquid Glass 液态玻璃外壳样式 */
 :root {
-  --bg-shell: #14161b;
-  --bg-chrome: #16181e;
-  --bg-content: #1a1c22;
-  --bg-card: #20242c;
-  --bg-input: #171a20;
-  --border: #2a2f3a;
-  --border-strong: #3a4150;
-  --fg: #d7dce5;
-  --fg-muted: #8b94a5;
-  --accent: #61afef;
-  --btn-primary-bg: #404754;
-  --btn-primary-hover: #4e5666;
-  --btn-primary-fg: #f8fafd;
-  --hover: rgba(255, 255, 255, 0.06);
-  --ok: #3fb950;
-  --danger: #e06c75;
-  --danger-soft: rgba(224, 108, 117, 0.14);
+  --apple-blue: #0a84ff;
+  --apple-blue-hover: #2494ff;
+  --apple-green: #30d158;
+  --apple-red: #ff453a;
+  --spring: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --shell-tint: rgba(20, 22, 30, 0.24);
+  --canvas-bg: rgba(22, 24, 30, 0.94);
+  --canvas-border: rgba(255, 255, 255, 0.1);
+  --group-bg: rgba(255, 255, 255, 0.05);
+  --input-bg: rgba(12, 14, 18, 0.65);
+  --divider: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --capsule-bg: rgba(255, 255, 255, 0.08);
+  --capsule-border: rgba(255, 255, 255, 0.16);
+  --thumb-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.25) 0%, rgba(255, 255, 255, 0.14) 100%);
+  --thumb-shadow: 0 3px 10px rgba(0, 0, 0, 0.26), inset 0 0.5px 0 rgba(255, 255, 255, 0.52);
+  --fg: #f2f5fb;
+  --fg-muted: rgba(235, 240, 252, 0.6);
+  --hover: rgba(255, 255, 255, 0.12);
+  --seg-active: rgba(255, 255, 255, 0.2);
+  --danger-soft: rgba(255, 69, 58, 0.16);
 }
 
 html[data-theme="light"] {
-  --bg-shell: #f3f5f7;
-  --bg-chrome: #f6f8fa;
-  --bg-content: #ffffff;
-  --bg-card: #f7f8fa;
-  --bg-input: #ffffff;
-  --border: #e5e9ef;
-  --border-strong: #cfd7e0;
-  --fg: #1f2328;
-  --fg-muted: #656d76;
-  --accent: #0969da;
-  --btn-primary-bg: #2c323b;
-  --btn-primary-hover: #3e4652;
-  --btn-primary-fg: #ffffff;
-  --hover: rgba(15, 23, 42, 0.05);
-  --ok: #1a7f37;
-  --danger: #cf222e;
-  --danger-soft: rgba(207, 34, 46, 0.1);
+  --apple-blue: #007aff;
+  --apple-blue-hover: #0066d6;
+  --apple-green: #34c759;
+  --apple-red: #ff3b30;
+
+  --shell-tint: rgba(244, 247, 252, 0.24);
+  --canvas-bg: rgba(255, 255, 255, 0.96);
+  --canvas-border: rgba(15, 23, 42, 0.08);
+  --group-bg: rgba(15, 23, 42, 0.032);
+  --input-bg: #ffffff;
+  --divider: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.14);
+  --capsule-bg: rgba(15, 23, 42, 0.06);
+  --capsule-border: rgba(255, 255, 255, 0.78);
+  --thumb-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 254, 0.88) 100%);
+  --thumb-shadow: 0 3px 10px rgba(15, 23, 42, 0.12), inset 0 0.5px 0 rgba(255, 255, 255, 1);
+  --fg: #1d1d1f;
+  --fg-muted: rgba(29, 29, 31, 0.56);
+  --hover: rgba(15, 23, 42, 0.08);
+  --seg-active: #ffffff;
+  --danger-soft: rgba(255, 59, 48, 0.12);
 }
 
 * {
@@ -49,9 +59,9 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--bg-content);
+  background: transparent;
   color: var(--fg);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", sans-serif;
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
 }
@@ -76,88 +86,128 @@ button {
   flex-direction: column;
   width: 100vw;
   height: 100vh;
-  background: var(--bg-content);
+  background: var(--shell-tint);
 }
 
-/* 顶部栏：给 macOS 红黄绿灯留出左侧空间，支持拖动 */
+/* ==================== 顶部液态玻璃悬浮栏 ==================== */
 .titlebar {
-  height: 38px;
+  height: 48px;
   flex: none;
-  display: flex;
+  padding: 0 12px 0 14px;
+  display: grid;
+  grid-template-columns: 64px 1fr 64px;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 10px 0 78px;
-  background: var(--bg-chrome);
-  border-bottom: 1px solid var(--border);
+  gap: 6px;
   -webkit-app-region: drag;
   user-select: none;
 }
 
-.titlebar-left {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
+.titlebar-spacer {
+  height: 100%;
 }
 
-.titlebar-app {
+.titlebar-center {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 30px;
+}
+
+/* 居中液态玻璃分段胶囊（微信读书 | X，纯净无绿点） */
+.glass-capsule {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  padding: 3px;
+  width: 152px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--capsule-bg);
+  border: 0.5px solid var(--capsule-border);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14);
+  -webkit-app-region: no-drag;
+  transition: opacity 0.18s ease, transform 0.22s var(--spring);
+}
+
+.glass-capsule.is-suppressed {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.95);
+}
+
+.capsule-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  height: calc(100% - 6px);
+  border-radius: 999px;
+  background: var(--thumb-bg);
+  box-shadow: var(--thumb-shadow);
+  transition: transform 0.32s var(--spring);
+  pointer-events: none;
+}
+
+.glass-capsule[data-active="x"] .capsule-thumb {
+  transform: translateX(100%);
+}
+
+.capsule-btn {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  border: none;
+  background: transparent;
+  border-radius: 999px;
+  font-size: 12px;
   font-weight: 600;
-  font-size: 12.5px;
+  color: var(--fg-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  transition: color 0.18s ease;
+}
+
+.capsule-btn.active {
   color: var(--fg);
 }
 
-.titlebar-sep,
-.titlebar-section {
-  font-size: 12px;
-  color: var(--fg-muted);
-}
-
+/* 灵动玻璃提示胶囊（位于顶栏居中位，绝不被 WebContentsView 遮挡，360px 绝不挤出右侧按钮） */
 .titlebar-notice {
+  position: absolute;
+  inset: 0;
+  margin: auto;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  min-width: 0;
-  flex: 1 1 auto;
-  max-width: 48%;
-  padding: 2px 8px;
+  width: fit-content;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 11px;
   border-radius: 999px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
+  background: rgba(24, 27, 34, 0.84);
+  border: 0.5px solid var(--capsule-border);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28), inset 0 0.5px 0 rgba(255, 255, 255, 0.24);
   font-size: 11.5px;
+  font-weight: 500;
   color: var(--fg);
   -webkit-app-region: no-drag;
 }
 
-@media (max-width: 460px) {
-  .titlebar {
-    gap: 4px;
-    padding: 0 6px 0 74px;
-  }
-
-  .titlebar-app,
-  .titlebar-sep {
-    display: none;
-  }
-
-  .titlebar-notice {
-    max-width: 42%;
-    padding: 2px 6px;
-  }
-
-  .login-pill {
-    padding: 0 6px;
-    margin-right: 2px;
-    font-size: 11px;
-  }
+html[data-theme="light"] .titlebar-notice {
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12), inset 0 0.5px 0 rgba(255, 255, 255, 1);
 }
 
 .titlebar-notice.is-error {
-  border-color: var(--danger);
+  border-color: rgba(255, 69, 58, 0.45);
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--apple-red);
 }
 
 .notice-text {
@@ -169,164 +219,83 @@ button {
 .notice-action {
   border: none;
   background: transparent;
-  color: var(--accent);
+  color: var(--apple-blue);
   font-size: 11.5px;
   font-weight: 600;
   padding: 0 2px;
   flex: none;
 }
 
+/* 右侧 2 颗液态玻璃圆钮 */
 .titlebar-actions {
   display: flex;
   align-items: center;
-  gap: 2px;
-  flex: none;
+  justify-content: flex-end;
+  gap: 6px;
   -webkit-app-region: no-drag;
 }
 
-.login-pill {
-  height: 22px;
-  padding: 0 8px;
-  margin-right: 4px;
-  border-radius: 999px;
-  border: 1px solid var(--border-strong);
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
-  font-size: 11.5px;
-  font-weight: 500;
-}
-
-.login-pill:hover {
-  background: var(--btn-primary-hover);
-}
-
-.icon-btn {
-  width: 26px;
-  height: 26px;
+.orb-btn {
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
+  border-radius: 999px;
+  border: 0.5px solid var(--capsule-border);
+  background: var(--capsule-bg);
   color: var(--fg-muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: background-color 0.14s ease, color 0.14s ease;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.24);
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
 }
 
-.icon-btn svg {
+.orb-btn svg {
   width: 14px;
   height: 14px;
 }
 
-.icon-btn:hover,
-.icon-btn[aria-pressed="true"] {
+.orb-btn:hover,
+.orb-btn[aria-pressed="true"] {
   background: var(--hover);
   color: var(--fg);
 }
 
-.icon-btn.is-active {
-  color: var(--accent);
+.orb-btn:active {
+  transform: scale(0.94);
 }
 
-.icon-moon {
-  display: none;
+.orb-btn.is-active {
+  background: rgba(10, 132, 255, 0.24);
+  border-color: rgba(10, 132, 255, 0.52);
+  color: var(--apple-blue);
+  box-shadow: 0 0 12px rgba(10, 132, 255, 0.2), inset 0 0.5px 0 rgba(255, 255, 255, 0.34);
 }
 
-html[data-theme="light"] .icon-sun {
-  display: none;
+html[data-theme="light"] .orb-btn.is-active {
+  background: rgba(0, 122, 255, 0.14);
+  border-color: rgba(0, 122, 255, 0.38);
 }
 
-html[data-theme="light"] .icon-moon {
-  display: block;
-}
-
-/* 主区域 */
-.workspace {
+/* ==================== 浮岛画布区（四周 8px 呼吸毛玻璃框） ==================== */
+.stage {
   flex: 1;
   min-height: 0;
+  padding: 0 8px 8px;
   display: flex;
 }
 
-/* 左侧应用切换栏 */
-.rail {
-  width: 48px;
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 0 10px;
-  background: var(--bg-chrome);
-  border-right: 1px solid var(--border);
-  user-select: none;
-}
-
-.rail-top,
-.rail-bottom {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  width: 100%;
-}
-
-.rail-btn {
-  position: relative;
-  width: 48px;
-  height: 40px;
-  border: none;
-  background: transparent;
-  color: var(--fg-muted);
-  display: grid;
-  place-items: center;
-  opacity: 0.78;
-  transition: opacity 0.14s ease, color 0.14s ease;
-}
-
-.rail-btn svg {
-  width: 20px;
-  height: 20px;
-}
-
-.rail-btn:hover,
-.rail-btn.active {
-  opacity: 1;
-  color: var(--fg);
-}
-
-.rail-btn.active::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 2.5px;
-  border-radius: 0 2px 2px 0;
-  background: var(--fg);
-}
-
-.status-dot {
-  position: absolute;
-  right: 10px;
-  bottom: 8px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--border-strong);
-}
-
-.status-dot.online {
-  background: var(--ok);
-}
-
-/* 右侧舞台区 */
-.stage {
+.canvas-surface {
   position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
-  background: var(--bg-content);
+  border-radius: 12px;
+  background: var(--canvas-bg);
+  border: 0.5px solid var(--canvas-border);
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .stage-placeholder {
@@ -341,52 +310,67 @@ html[data-theme="light"] .icon-moon {
   font-size: 12.5px;
 }
 
-/* 账号与偏好面板 */
+/* ==================== 苹果 Grouped Inset 设置面板 ==================== */
 .settings-panel {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-content);
+  background: var(--canvas-bg);
 }
 
 .settings-header {
-  height: 48px;
+  height: 46px;
   flex: none;
-  padding: 0 18px;
+  padding: 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 0.5px solid var(--divider);
 }
 
 .settings-header h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
 }
 
 .settings-body {
   flex: 1;
   overflow-y: auto;
-  padding: 16px 18px 24px;
+  padding: 14px 16px 24px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
-.card {
-  padding: 14px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--bg-card);
+.group-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-muted);
+  padding: 0 8px 6px;
+}
+
+.grouped-list {
+  border-radius: 11px;
+  background: var(--group-bg);
+  border: 0.5px solid var(--divider);
+  overflow: hidden;
+}
+
+.account-block {
+  padding: 13px 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
-.card.is-highlighted {
-  border-color: var(--accent);
+.account-block + .account-block {
+  border-top: 0.5px solid var(--divider);
+}
+
+.account-block.is-highlighted {
+  background: rgba(10, 132, 255, 0.08);
 }
 
 .card-head {
@@ -397,14 +381,14 @@ html[data-theme="light"] .icon-moon {
 }
 
 .card-title {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--fg);
 }
 
 .card-desc {
-  margin-top: 3px;
-  font-size: 12px;
+  margin-top: 2px;
+  font-size: 11.5px;
   color: var(--fg-muted);
   line-height: 1.45;
 }
@@ -415,13 +399,13 @@ html[data-theme="light"] .icon-moon {
   border-radius: 999px;
   font-size: 11px;
   font-weight: 500;
-  background: var(--hover);
+  background: rgba(142, 142, 147, 0.18);
   color: var(--fg-muted);
 }
 
 .badge.online {
-  color: var(--ok);
-  background: rgba(63, 185, 80, 0.14);
+  color: var(--apple-green);
+  background: rgba(48, 209, 88, 0.16);
 }
 
 .card-actions {
@@ -433,27 +417,32 @@ html[data-theme="light"] .icon-moon {
 
 .btn {
   height: 30px;
-  padding: 0 12px;
-  border-radius: 6px;
-  border: 1px solid transparent;
+  padding: 0 13px;
+  border-radius: 8px;
+  border: 0.5px solid transparent;
   font-size: 12.5px;
-  font-weight: 500;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
+  font-weight: 550;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .btn-sm {
   height: 26px;
-  padding: 0 10px;
+  padding: 0 11px;
   font-size: 12px;
 }
 
 .btn-primary {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
+  background: var(--apple-blue);
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16), inset 0 0.5px 0 rgba(255, 255, 255, 0.28);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
+  background: var(--apple-blue-hover);
 }
 
 .btn-primary:disabled {
@@ -462,7 +451,7 @@ html[data-theme="light"] .icon-moon {
 }
 
 .btn-subtle {
-  background: var(--bg-card);
+  background: var(--capsule-bg);
   border-color: var(--border-strong);
   color: var(--fg);
 }
@@ -471,19 +460,9 @@ html[data-theme="light"] .icon-moon {
   background: var(--hover);
 }
 
-.btn-ghost {
-  background: transparent;
-  color: var(--fg-muted);
-}
-
-.btn-ghost:hover {
-  background: var(--hover);
-  color: var(--fg);
-}
-
 .btn-danger-ghost {
   background: transparent;
-  color: var(--danger);
+  color: var(--apple-red);
 }
 
 .btn-danger-ghost:hover {
@@ -494,12 +473,12 @@ html[data-theme="light"] .icon-moon {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  border-top: 0.5px solid var(--divider);
 }
 
 .field-label {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--fg-muted);
 }
 
@@ -507,9 +486,9 @@ html[data-theme="light"] .icon-moon {
 .manual-form input {
   width: 100%;
   padding: 8px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-input);
+  border-radius: 8px;
+  border: 0.5px solid var(--border-strong);
+  background: var(--input-bg);
   color: var(--fg);
   font-size: 12px;
   line-height: 1.5;
@@ -519,7 +498,7 @@ html[data-theme="light"] .icon-moon {
 
 .manual-form textarea:focus,
 .manual-form input:focus {
-  border-color: var(--accent);
+  border-color: var(--apple-blue);
 }
 
 .manual-actions {
@@ -528,6 +507,8 @@ html[data-theme="light"] .icon-moon {
 }
 
 .pref-row {
+  min-height: 42px;
+  padding: 8px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -535,68 +516,76 @@ html[data-theme="light"] .icon-moon {
   font-size: 13px;
 }
 
+.pref-row + .pref-row {
+  border-top: 0.5px solid var(--divider);
+}
+
 .seg-group {
   display: inline-flex;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  overflow: hidden;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(142, 142, 147, 0.18);
+  gap: 2px;
 }
 
 .seg-btn {
-  height: 26px;
-  padding: 0 12px;
+  height: 24px;
+  padding: 0 11px;
   border: none;
+  border-radius: 6px;
   background: transparent;
   color: var(--fg-muted);
   font-size: 12px;
+  font-weight: 500;
+  transition: all 0.16s ease;
 }
 
 .seg-btn.active {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
+  background: var(--seg-active);
+  color: var(--fg);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
 }
 
 .stepper {
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  overflow: hidden;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
 }
 
 .stepper-btn {
-  height: 26px;
-  padding: 0 9px;
-  border: none;
-  background: transparent;
-  color: var(--fg-muted);
-  font-size: 12px;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  border: 0.5px solid var(--border-strong);
+  background: var(--capsule-bg);
+  color: var(--fg);
+  font-size: 11.5px;
+  font-weight: 600;
 }
 
 .stepper-btn:hover:not(:disabled) {
   background: var(--hover);
-  color: var(--fg);
 }
 
 .stepper-btn:disabled {
-  opacity: 0.4;
+  opacity: 0.35;
   cursor: not-allowed;
 }
 
 .stepper-val {
-  min-width: 30px;
+  min-width: 22px;
   text-align: center;
-  font-size: 12px;
-  border-left: 1px solid var(--border);
-  border-right: 1px solid var(--border);
-  line-height: 26px;
+  font-size: 12.5px;
 }
 
+/* 苹果原生绿色开关 */
 .switch {
   position: relative;
   display: inline-block;
-  width: 36px;
-  height: 20px;
+  width: 38px;
+  height: 22px;
 }
 
 .switch input {
@@ -609,8 +598,8 @@ html[data-theme="light"] .icon-moon {
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  background: var(--border-strong);
-  transition: background-color 0.16s ease;
+  background: rgba(142, 142, 147, 0.34);
+  transition: background-color 0.22s var(--spring);
   cursor: pointer;
 }
 
@@ -619,15 +608,16 @@ html[data-theme="light"] .icon-moon {
   position: absolute;
   left: 2px;
   top: 2px;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: #ffffff;
-  transition: transform 0.16s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.26);
+  transition: transform 0.24s var(--spring);
 }
 
 .switch input:checked + .switch-slider {
-  background: var(--accent);
+  background: var(--apple-green);
 }
 
 .switch input:checked + .switch-slider::before {
@@ -635,8 +625,9 @@ html[data-theme="light"] .icon-moon {
 }
 
 .security-note {
-  margin: 2px 0 0;
+  margin: 0;
+  padding: 0 6px;
   font-size: 11.5px;
   color: var(--fg-muted);
-  line-height: 1.5;
+  line-height: 1.55;
 }
