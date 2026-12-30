@@ -68,9 +68,16 @@ function assertImageResponse(
 
 async function atomicWriteBinary(targetPath: string, data: Uint8Array) {
   const dir = path.dirname(targetPath);
+  let targetMode = 0o600;
+  try {
+    const existing = await fs.stat(targetPath);
+    targetMode = existing.mode & 0o777;
+  } catch {
+    // 目标文件不存在时默认按仅当前用户可读写的 0600 创建
+  }
   const tmpPath = path.join(dir, `.touchfish-img-${crypto.randomBytes(6).toString("hex")}.tmp`);
   try {
-    await fs.writeFile(tmpPath, data);
+    await fs.writeFile(tmpPath, data, { mode: targetMode });
     await fs.rename(tmpPath, targetPath);
   } catch (error) {
     await fs.rm(tmpPath, { force: true }).catch(() => {});

@@ -1,29 +1,40 @@
 import * as fs from "fs";
 import * as path from "path";
-import type { DesktopTheme } from "./secretStore";
+import type { DesktopAppId, DesktopTheme } from "./secretStore";
 
 export const BOOTSTRAP_SCRIPT_PATH = "/__touchfish_bootstrap.js";
 export const THEME_STYLE_PATH = "/__touchfish_theme.css";
 
 /**
- * 严格的内容安全策略：
- * - script-src 'self' 禁止任何内联脚本与 eval，彻底阻断章节正文里的脚本执行
- * - connect-src 'none' 禁止页面直接向外发请求（全部网络请求必须经主进程白名单服务）
- * - frame-src / object-src / base-uri / form-action 全部禁止
+ * 按应用收敛的内容安全策略：
+ * - script-src 'self' 禁止任何内联脚本与 eval
+ * - connect-src 'none' / frame-src 'none' / object-src 'none' / form-action 'none'
+ * - img-src / media-src 按应用白名单限制到官方图床与媒体域名，防止正文请求任意第三方 HTTPS
  */
-export const WEBVIEW_CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' https: data: blob:",
-  "media-src 'self' https: blob:",
-  "font-src 'self' data:",
-  "connect-src 'none'",
-  "frame-src 'none'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "form-action 'none'",
-].join("; ");
+export function getWebviewCsp(target: DesktopAppId): string {
+  const imgSrc =
+    target === "weread"
+      ? "img-src 'self' https://*.weread.qq.com https://weread.qq.com https://*.qq.com https://*.qpic.cn https://*.gtimg.cn data: blob:"
+      : "img-src 'self' https://*.twimg.com https://*.x.com https://*.twitter.com data: blob:";
+  const mediaSrc =
+    target === "weread"
+      ? "media-src 'none'"
+      : "media-src 'self' https://*.twimg.com https://*.x.com blob:";
+
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    imgSrc,
+    mediaSrc,
+    "font-src 'self' data:",
+    "connect-src 'none'",
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+}
 
 const MIME_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -140,7 +151,6 @@ export function injectDesktopHtml(
   },
 ): string {
   const themeKind = options.theme === "light" ? "vscode-light" : "vscode-dark";
-  // 使用外链脚本与样式表，确保 CSP 可严格执行 script-src 'self'
   const headInject = [
     `<meta name="referrer" content="no-referrer" />`,
     `<link rel="stylesheet" href="${THEME_STYLE_PATH}" />`,

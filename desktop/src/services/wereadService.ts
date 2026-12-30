@@ -56,6 +56,22 @@ export interface WereadServiceDeps {
     onCookieUpdate: (newCookie: string) => void | Promise<void>;
     isAborted: () => boolean;
   }) => WeReadClient;
+  reporter?: {
+    start: (bookId: string, chapterUid: number, format: string, chapterIdx?: number) => Promise<void>;
+    pause: () => Promise<void>;
+    resume: () => void;
+    stop: () => Promise<void>;
+    markActivity: () => void;
+  };
+}
+
+interface PendingReadSession {
+  epoch: number;
+  bookId: string;
+  chapterUid: number;
+  chapterIdx: number;
+  format: string;
+  started: boolean;
 }
 
 function parseChapterIdx(value: unknown): number | undefined {
@@ -73,15 +89,14 @@ export function sanitizeErrorMessage(error: unknown, fallback = "请求失败"):
   const raw = error instanceof Error ? error.message : String(error || fallback);
   return raw
     .replace(/(wr_skey|wr_rt|auth_token|ct0|authorization)=[^;\s]+/gi, "$1=***")
-    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer ***")
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=%-]+/gi, "Bearer ***")
     .replace(/\/(?:Users|home|private|var|tmp)\/[^\s'"]+/g, "<local-path>");
 }
 
 function safeLogSummary(data: unknown): string {
   if (data === undefined || data === null) return "";
-  if (data instanceof Error) return sanitizeErrorMessage(data);
-  if (typeof data !== "object") return sanitizeErrorMessage(data);
-  // 仅输出安全的数值或短标识诊断字段，避免打印上游原文或循环引用
+  if (data instanceof Error) return data.name || "Error";
+  if (typeof data !== "object") return "";
   const record = data as Record<string, unknown>;
   const allowedKeys = ["chapterUid", "chapterIdx", "rt", "reportedSeconds", "errCode"];
   const picked: string[] = [];
@@ -89,8 +104,6 @@ function safeLogSummary(data: unknown): string {
     const val = record[key];
     if (typeof val === "number" || typeof val === "boolean") {
       picked.push(`${key}=${String(val)}`);
-    } else if (typeof val === "string" && val.length <= 40) {
-      picked.push(`${key}=${sanitizeErrorMessage(val)}`);
     }
   }
   return picked.join(" ");
@@ -98,9 +111,11 @@ function safeLogSummary(data: unknown): string {
 
 export class WereadDesktopService {
   private client: WeReadClient;
-  private readonly readReporter: WereadReadReporter;
+  private readonly readReporter: NonNullable<WereadServiceDeps["reporter"]>;
   private sessionEpoch = 0;
   private visible = false;
+  private readStartSeq = 0;
+  private pendingSession: PendingReadSession | null = null;
 
   private readonly log: WereadLogFn = (level, message, data) => {
     const detail = safeLogSummary(data);
@@ -113,43 +128,45 @@ export class WereadDesktopService {
   constructor(private readonly deps: WereadServiceDeps) {
     this.client = this.createClientForEpoch(this.sessionEpoch, deps.getCookie());
 
-    this.readReporter = new WereadReadReporter({
-      log: this.log,
-      init: async (bookId, chapterUid, chapterIdx, format) => {
-        const now = Math.floor(Date.now() / 1000);
-        const pc = now - 10;
-        const ps = pc - Math.floor(Math.random() * 5) - 5;
-        return this.client.execute(
-          web_book_read_init,
-          bookId,
-          chapterUid,
-          chapterIdx,
-          0,
-          0,
-          pc,
-          ps,
-          format,
-        );
-      },
-      report: async ({ bookId, chapterUid, chapterIdx, format, readerToken, rt }) => {
-        const now = Math.floor(Date.now() / 1000);
-        const pc = now - 10;
-        const ps = pc - Math.floor(Math.random() * 5) - 5;
-        return this.client.execute(
-          web_book_read,
-          bookId,
-          chapterUid,
-          chapterIdx,
-          0,
-          0,
-          pc,
-          ps,
-          format,
-          readerToken,
-          rt,
-        );
-      },
-    });
+    this.readReporter =
+      deps.reporter ??
+      new WereadReadReporter({
+        log: this.log,
+        init: async (bookId, chapterUid, chapterIdx, format) => {
+          const now = Math.floor(Date.now() / 1000);
+          const pc = now - 10;
+          const ps = pc - Math.floor(Math.random() * 5) - 5;
+          return this.client.execute(
+            web_book_read_init,
+            bookId,
+            chapterUid,
+            chapterIdx,
+            0,
+            0,
+            pc,
+            ps,
+            format,
+          );
+        },
+        report: async ({ bookId, chapterUid, chapterIdx, format, readerToken, rt }) => {
+          const now = Math.floor(Date.now() / 1000);
+          const pc = now - 10;
+          const ps = pc - Math.floor(Math.random() * 5) - 5;
+          return this.client.execute(
+            web_book_read,
+            bookId,
+            chapterUid,
+            chapterIdx,
+            0,
+            0,
+            pc,
+            ps,
+            format,
+            readerToken,
+            rt,
+          );
+        },
+      });
   }
 
   private createClientForEpoch(epoch: number, cookie: string): WeReadClient {
@@ -164,16 +181,54 @@ export class WereadDesktopService {
     return new WeReadClient({ cookie }, onCookieUpdate, undefined, isAborted);
   }
 
+  private async startReadSessionGuarded(session: PendingReadSession) {
+    this.readStartSeq += 1;
+    const mySeq = this.readStartSeq;
+    session.started = true;
+    try {
+      await this.readReporter.start(
+        session.bookId,
+        session.chapterUid,
+        session.format,
+        session.chapterIdx,
+      );
+    } catch {
+      // 仅在仍为当前序号时回退未启动标记
+      if (mySeq === this.readStartSeq && this.pendingSession === session) {
+        session.started = false;
+      }
+      return;
+    }
+
+    // 只有自己仍是最新一次 start 序号时才调整状态，避免旧 start 误停新会话
+    if (mySeq !== this.readStartSeq) return;
+    if (session.epoch !== this.sessionEpoch) {
+      await this.readReporter.stop();
+    } else if (!this.visible) {
+      await this.readReporter.pause();
+    }
+  }
+
   public syncCookie(cookie: string) {
     this.sessionEpoch += 1;
+    this.readStartSeq += 1;
+    this.pendingSession = null;
     void this.readReporter.stop();
-    // 每次切号或退出都创建新客户端，旧客户端的 isAborted 立即为 true，绝不会用新账号重试或回写
     this.client = this.createClientForEpoch(this.sessionEpoch, cookie);
   }
 
   public setVisible(visible: boolean) {
     this.visible = visible;
     if (visible) {
+      if (
+        this.pendingSession &&
+        !this.pendingSession.started &&
+        this.pendingSession.epoch === this.sessionEpoch &&
+        this.deps.getCookie()
+      ) {
+        void this.startReadSessionGuarded(this.pendingSession);
+        return;
+      }
       this.readReporter.resume();
     } else {
       void this.readReporter.pause();
@@ -181,11 +236,15 @@ export class WereadDesktopService {
   }
 
   public async stopSession() {
+    this.readStartSeq += 1;
+    this.pendingSession = null;
     await this.readReporter.stop();
   }
 
   public async dispose() {
     this.visible = false;
+    this.readStartSeq += 1;
+    this.pendingSession = null;
     await this.readReporter.stop();
   }
 
@@ -241,7 +300,6 @@ export class WereadDesktopService {
         case "WEREAD_GET_CHAPTER": {
           const { bookId, chapterUid } = payload || {};
           const result = await client.execute(web_book_chapter_e, bookId, chapterUid);
-          // 清洗外部章节正文与样式，阻断脚本与活动内容进入带写权限的视图
           const sanitizedResult =
             result && typeof result === "object"
               ? {
@@ -382,19 +440,24 @@ export class WereadDesktopService {
         }
 
         case "WEREAD_READ_SESSION_START": {
-          if (!cookie || !this.visible) break;
+          if (!cookie) break;
           const { bookId, chapterUid, chapterIdx, format } = payload || {};
           const normalizedChapterIdx = parseChapterIdx(chapterIdx);
           if (!bookId || chapterUid == null || normalizedChapterIdx == null) {
             break;
           }
-          await this.readReporter.start(bookId, chapterUid, format || "epub", normalizedChapterIdx);
-          // 异步初始化完成时若已切号或视图已隐藏，立刻停止/暂停计时
-          if (epoch !== this.sessionEpoch) {
-            await this.readReporter.stop();
-          } else if (!this.visible) {
-            await this.readReporter.pause();
-          }
+          const session: PendingReadSession = {
+            epoch,
+            bookId: String(bookId),
+            chapterUid: Number(chapterUid),
+            chapterIdx: normalizedChapterIdx,
+            format: format || "epub",
+            started: false,
+          };
+          this.pendingSession = session;
+          // 视图暂时隐藏时先暂存会话，恢复可见时自动启动，不丢首次计时
+          if (!this.visible) break;
+          await this.startReadSessionGuarded(session);
           break;
         }
 
@@ -404,7 +467,7 @@ export class WereadDesktopService {
         }
 
         case "WEREAD_READ_SESSION_STOP": {
-          await this.readReporter.stop();
+          await this.stopSession();
           break;
         }
 
@@ -422,8 +485,10 @@ export class WereadDesktopService {
       if (error instanceof WeReadSessionAbortedError || epoch !== this.sessionEpoch) {
         return;
       }
+      const errorKind = error instanceof Error ? error.name : "UnknownError";
+      // 日志仅记录固定命令与错误类型，不输出上游原始报错正文
+      this.log("error", `处理消息失败 (${command}:${errorKind})`);
       const safeMsg = sanitizeErrorMessage(error, "微信读书请求失败");
-      this.log("error", `处理消息失败 (${command})`, safeMsg);
       if (isWeReadAuthFailure(error) || /登录|cookie|auth|skey|401/i.test(safeMsg)) {
         this.deps.onAuthRequired("微信读书登录已失效，请重新登录");
       }

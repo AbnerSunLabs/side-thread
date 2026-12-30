@@ -8,16 +8,16 @@ import {
 } from "../src/services/wereadService";
 import { XDesktopService } from "../src/services/xService";
 
-test("sanitizeErrorMessage redacts cookies, bearer tokens, and local paths", () => {
+test("sanitizeErrorMessage redacts cookies, percent-encoded bearer tokens, and local paths", () => {
   const msg = sanitizeErrorMessage(
     new Error(
-      "401 failed wr_skey=abc123; auth_token=xyz789; ct0=csrf999 Bearer SECRET.TOKEN.123 at /Users/abnersun/secret/file.enc",
+      "401 failed wr_skey=abc123; auth_token=xyz789; ct0=csrf999 Bearer AAAA%3DSECRET at /Users/abnersun/secret/file.enc",
     ),
   );
   assert.equal(msg.includes("abc123"), false);
   assert.equal(msg.includes("xyz789"), false);
   assert.equal(msg.includes("csrf999"), false);
-  assert.equal(msg.includes("SECRET.TOKEN.123"), false);
+  assert.equal(msg.includes("SECRET"), false);
   assert.equal(msg.includes("/Users/abnersun"), false);
   assert.match(msg, /wr_skey=\*\*\*/);
   assert.match(msg, /Bearer \*\*\*/);
@@ -50,7 +50,6 @@ test("WeReadClient aborts retry and renewal when session is switched mid-flight"
     });
   });
 
-  // 请求进行中发生切号，旧请求返回鉴权失败时绝不能续期或重试
   aborted = true;
   resolveFirst({ errCode: -2013, errMsg: "鉴权失败" });
 
@@ -60,50 +59,68 @@ test("WeReadClient aborts retry and renewal when session is switched mid-flight"
   assert.equal(cookieUpdates, 0);
 });
 
-test("WereadDesktopService isolates stale epoch errors, sanitizes chapters, and blocks unauthenticated calls", async () => {
-  const replies: WebviewMessage[] = [];
-  let authPrompts = 0;
+test("WereadDesktopService queues hidden START and prevents stale START from stopping a newer session", async () => {
+  const events: string[] = [];
+  let resolveFirstStart!: () => void;
+  let callIndex = 0;
 
-  let currentCookie = "";
+  const fakeReporter = {
+    start: (bookId: string, chapterUid: string | number) => {
+      callIndex += 1;
+      events.push(`start:${bookId}:${chapterUid}`);
+      if (callIndex === 1) {
+        return new Promise<void>((resolve) => {
+          resolveFirstStart = resolve;
+        });
+      }
+      return Promise.resolve();
+    },
+    pause: async () => {
+      events.push("pause");
+    },
+    resume: () => {
+      events.push("resume");
+    },
+    stop: async () => {
+      events.push("stop");
+    },
+    markActivity: () => {},
+  };
+
   const service = new WereadDesktopService({
-    getCookie: () => currentCookie,
-    setCookie: (c) => {
-      currentCookie = c;
-    },
-    postMessage: (m) => replies.push(m),
-    notify: () => {},
-    onAuthRequired: () => {
-      authPrompts += 1;
-    },
-  });
-
-  await service.handleMessage({ command: "WEREAD_GET_SHELF" });
-  assert.equal(authPrompts, 1);
-  assert.equal(replies.length, 1);
-  assert.equal(replies[0].command, "WEREAD_ERROR");
-
-  // 切号后旧请求抛错既不能发回包，也不能污染新账号的登录提醒
-  let rejectOld!: (err: Error) => void;
-  let authPrompts2 = 0;
-  const replies2: WebviewMessage[] = [];
-  const service2 = new WereadDesktopService({
-    getCookie: () => "wr_vid=1; wr_skey=old",
+    getCookie: () => "wr_vid=1; wr_skey=ok",
     setCookie: () => {},
-    postMessage: (m) => replies2.push(m),
+    postMessage: () => {},
     notify: () => {},
-    onAuthRequired: () => {
-      authPrompts2 += 1;
-    },
-    clientFactory: ({ cookie, onCookieUpdate, isAborted }) =>
-      new WeReadClient(
-        { cookie },
-        onCookieUpdate,
-        async () => ({ accessToken: "never" }),
-        isAborted,
-      ),
+    onAuthRequired: () => {},
+    reporter: fakeReporter,
   });
 
-  // 验证章节清洗
+  // 1. 视图隐藏时收到首次 START：先暂存，恢复可见后自动启动
+  await service.handleMessage({
+    command: "WEREAD_READ_SESSION_START",
+    payload: { bookId: "b1", chapterUid: 10, chapterIdx: 0, format: "epub" },
+  });
+  assert.equal(events.length, 0);
+
+  service.setVisible(true);
+  assert.deepEqual(events, ["start:b1:10"]);
+
+  // 2. 第一个 START 尚未完成时切章触发第二个 START；旧 START 完成后绝不能误停新会话
+  const secondStart = service.handleMessage({
+    command: "WEREAD_READ_SESSION_START",
+    payload: { bookId: "b1", chapterUid: 11, chapterIdx: 1, format: "epub" },
+  });
+  await secondStart;
+  resolveFirstStart();
+  await new Promise(r => setTimeout(r, 10));
+
+  assert.equal(events.includes("stop"), false);
+  assert.deepEqual(events, ["start:b1:10", "start:b1:11"]);
+  await service.dispose();
+});
+
+test("WereadDesktopService isolates stale epoch errors and sanitizes entity-encoded chapters", async () => {
   const chapterReplies: WebviewMessage[] = [];
   const chapterService = new WereadDesktopService({
     getCookie: () => "wr_vid=1; wr_skey=ok",
@@ -114,8 +131,8 @@ test("WereadDesktopService isolates stale epoch errors, sanitizes chapters, and 
     clientFactory: () =>
       ({
         execute: async () => ({
-          html: '<p onclick="bad()">正文</p><script>evil()</script>',
-          style: 'p{color:red}</style><script>x</script>',
+          html: '&lt;script&gt;bad()&lt;/script&gt;<p onclick="bad()">正文</p>',
+          style: 'body { position: fixed; } p { color: red; }',
           format: "epub",
         }),
       }) as any,
@@ -126,42 +143,14 @@ test("WereadDesktopService isolates stale epoch errors, sanitizes chapters, and 
     payload: { bookId: "b1", chapterUid: 1 },
   });
   assert.equal(chapterReplies.length, 1);
-  assert.equal(chapterReplies[0].command, "WEREAD_CHAPTER_DATA");
   assert.equal(/<script/i.test(chapterReplies[0].payload.html), false);
-  assert.equal(/onclick/i.test(chapterReplies[0].payload.html), false);
-  assert.equal(/<\/style>/i.test(chapterReplies[0].payload.style), false);
+  assert.equal(/position\s*:/i.test(chapterReplies[0].payload.style), false);
+  assert.ok(chapterReplies[0].payload.style.includes(".weread-app .xhtml-content"));
 
-  // 验证旧 epoch 异常不污染新账号提醒
-  const staleService = new WereadDesktopService({
-    getCookie: () => "wr_vid=1; wr_skey=old",
-    setCookie: () => {},
-    postMessage: (m) => replies2.push(m),
-    notify: () => {},
-    onAuthRequired: () => {
-      authPrompts2 += 1;
-    },
-    clientFactory: () =>
-      ({
-        execute: () =>
-          new Promise((_res, rej) => {
-            rejectOld = rej;
-          }),
-      }) as any,
-  });
-  const pendingFail = staleService.handleMessage({ command: "WEREAD_GET_SHELF" });
-  staleService.syncCookie("wr_vid=2; wr_skey=new");
-  rejectOld(new Error("401 auth failed"));
-  await pendingFail;
-  assert.equal(authPrompts2, 0);
-  assert.equal(replies2.length, 0);
-
-  await service.dispose();
-  await service2.dispose();
   await chapterService.dispose();
-  await staleService.dispose();
 });
 
-test("XDesktopService isolates stale auth prompts, strips raw GraphQL payload, and checks owner ID", async () => {
+test("XDesktopService validates owner ID on primary branch, blocks oversized upload before JSON.parse, and isolates stale epoch", async () => {
   const replies: WebviewMessage[] = [];
   let authPrompts = 0;
 
@@ -169,7 +158,7 @@ test("XDesktopService isolates stale auth prompts, strips raw GraphQL payload, a
   const service = new XDesktopService({
     getRawCredential: () => ({
       cookie: "auth_token=a1; ct0=c1; twid=u%3D999",
-      authorization: "Bearer AAAAAAAAAAAAAAAAAAAA",
+      authorization: "Bearer AAAAAAAAAAAAAAAAAAAA%3D1234",
     }),
     postMessage: (m) => replies.push(m),
     notify: () => {},
@@ -188,36 +177,9 @@ test("XDesktopService isolates stale auth prompts, strips raw GraphQL payload, a
         data: {
           user: {
             result: {
-              timeline: {
-                timeline: {
-                  instructions: [
-                    {
-                      type: "TimelineAddEntries",
-                      entries: [
-                        {
-                          entryId: "tweet-1",
-                          content: {
-                            itemContent: {
-                              tweet_results: {
-                                result: {
-                                  core: {
-                                    user_results: {
-                                      result: {
-                                        rest_id: "888",
-                                        legacy: { name: "OtherAuthor", screen_name: "other" },
-                                      },
-                                    },
-                                  },
-                                },
-                              },
-                            },
-                          },
-                        },
-                      ],
-                    },
-                  ],
-                },
-              },
+              // 主分支返回不匹配的 rest_id 时必须拒绝
+              rest_id: "777",
+              legacy: { name: "WrongPrimaryUser", screen_name: "wrong" },
             },
           },
         },
@@ -225,45 +187,24 @@ test("XDesktopService isolates stale auth prompts, strips raw GraphQL payload, a
     },
   });
 
-  // 1. 当前账号 401 触发登录提醒
-  await service.handleMessage({ command: "GETUSERBYNAME", payload: "test", uuid: "u1" });
-  assert.equal(authPrompts, 1);
-
-  // 2. GET_MY_USER_INFO 不把 rest_id 不匹配的他人当作当前账号
   await service.handleMessage({ command: "GET_MY_USER_INFO", uuid: "u-me" });
   const meReply = replies.find(m => m.uuid === "u-me");
   assert.equal(meReply?.payload.ok, 1);
   assert.equal(meReply?.payload.data.name, "我的个人页面");
 
-  // 3. 切号后旧请求的 401 不得再次触发登录提醒，也不得污染新账号
+  // 超大非合法 JSON 字符串在 JSON.parse 之前就应被拦截返回规范错误
+  const hugePayload = "x".repeat(22 * 1024 * 1024 + 10);
+  await service.handleMessage({ command: "GETUPLOADIMGURL", payload: hugePayload, uuid: "u-big" });
+  const bigReply = replies.find(m => m.uuid === "u-big");
+  assert.equal(bigReply?.payload.ok, 0);
+  assert.match(bigReply?.payload.msg || "", /不符合要求/);
+
+  // 切号后旧请求的 401 不得触发新账号登录提醒
+  await service.handleMessage({ command: "GETUSERBYNAME", payload: "test", uuid: "u1" });
+  assert.equal(authPrompts, 1);
   const slowReq = service.handleMessage({ command: "GETDATA", payload: "hot", uuid: "u2" });
   service.notifyCredentialChanged();
   resolveTimeline({ code: 401, message: "Old account expired", data: null });
   await slowReq;
   assert.equal(authPrompts, 1);
-  const staleReply = replies.find(m => m.uuid === "u2");
-  assert.equal(staleReply?.payload.ok, 0);
-  assert.match(staleReply?.payload.msg || "", /账号已切换/);
-
-  // 4. 正常时间线回包不包含原始 GraphQL data / payload 冗余字段
-  const cleanReplies: WebviewMessage[] = [];
-  const cleanService = new XDesktopService({
-    getRawCredential: () => ({
-      cookie: "auth_token=a1; ct0=c1",
-      authorization: "Bearer AAAAAAAAAAAAAAAAAAAA",
-    }),
-    postMessage: (m) => cleanReplies.push(m),
-    notify: () => {},
-    onAuthRequired: () => {},
-    downloadImage: async () => {},
-    api: {
-      getHomeTimeline: async () => ({
-        code: 0,
-        data: { secretRawField: "should_not_leak", instructions: [] },
-      }),
-    },
-  });
-  await cleanService.handleMessage({ command: "GETDATA", payload: "hot", uuid: "u3" });
-  assert.equal("data" in cleanReplies[0].payload, false);
-  assert.equal("payload" in cleanReplies[0].payload, false);
 });

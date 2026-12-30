@@ -267,8 +267,14 @@ export class XDesktopService {
           let mappedData: any = { ok: 0, msg: "获取个人资料失败" };
 
           if (res.code === 0 && res.data) {
-            let finalUser = res.data.user?.result;
-            if (!finalUser?.legacy) {
+            const candidateUser = res.data.user?.result;
+            // 主分支同样核验 rest_id 与当前登录 userId 一致，避免串号
+            let finalUser =
+              candidateUser?.legacy &&
+              (!candidateUser.rest_id || String(candidateUser.rest_id) === String(userId))
+                ? candidateUser
+                : null;
+            if (!finalUser) {
               const instructions =
                 res.data.user?.result?.timeline?.timeline?.instructions || [];
               const addEntriesInst = instructions.find(
@@ -281,7 +287,6 @@ export class XDesktopService {
                 const u =
                   entry?.content?.itemContent?.tweet_results?.result?.core
                     ?.user_results?.result;
-                // 仅认本人 rest_id 匹配的作者，避免把转推原作者误当成当前账号
                 if (u?.legacy && String(u.rest_id) === String(userId)) {
                   finalUser = u;
                   break;
@@ -691,12 +696,20 @@ export class XDesktopService {
         }
 
         case "GETUPLOADIMGURL": {
+          // JSON.parse 之前先校验原始字符串体积上限，防止超大载荷解析耗尽内存
+          if (typeof payload === "string" && payload.length > 22 * 1024 * 1024) {
+            this.postReply(epoch, {
+              command: "SENDUPLOADIMGURL",
+              payload: { ok: 0, msg: "图片类型或体积不符合要求" },
+              uuid,
+            });
+            break;
+          }
           const data = typeof payload === "string" ? JSON.parse(payload) : payload;
           const base64Data = String(data?.base64 || "").replace(
             /^data:image\/\w+;base64,/,
             "",
           );
-          // 解码前先校验 base64 长度上限，避免超大载荷分配内存
           if (!base64Data || base64Data.length > 22 * 1024 * 1024) {
             this.postReply(epoch, {
               command: "SENDUPLOADIMGURL",

@@ -64,19 +64,35 @@ function setPlistKey(plistPath, key, value) {
 function atomicSwapApp(stagingApp, targetApp) {
   const backupApp = `${targetApp}.backup-${Date.now()}`;
   const hadExisting = fs.existsSync(targetApp);
+  let movedOldToBackup = false;
+  let movedNewToTarget = false;
+
   try {
     if (hadExisting) {
+      // 替换前核验现有产物身份，避免误删非 TouchFish 目录
+      const oldPlist = path.join(targetApp, "Contents", "Info.plist");
+      if (fs.existsSync(oldPlist) && readPlistKey(oldPlist, "CFBundleIdentifier") !== bundleId) {
+        throw new Error(`目标目录不是 TouchFish 应用，已中止覆盖: ${targetApp}`);
+      }
       fs.renameSync(targetApp, backupApp);
+      movedOldToBackup = true;
     }
     fs.renameSync(stagingApp, targetApp);
-    if (hadExisting) {
-      fs.rmSync(backupApp, { recursive: true, force: true });
-    }
+    movedNewToTarget = true;
   } catch (error) {
-    if (hadExisting && fs.existsSync(backupApp) && !fs.existsSync(targetApp)) {
+    if (movedOldToBackup && !movedNewToTarget && fs.existsSync(backupApp) && !fs.existsSync(targetApp)) {
       fs.renameSync(backupApp, targetApp);
     }
     throw error;
+  }
+
+  // 新版本已上线，清理备份失败仅记录告警，绝不回滚已生效的新应用
+  if (movedOldToBackup) {
+    try {
+      fs.rmSync(backupApp, { recursive: true, force: true });
+    } catch {
+      console.warn(`[TouchFish] 旧版本备份清理失败，可手动删除: ${backupApp}`);
+    }
   }
 }
 

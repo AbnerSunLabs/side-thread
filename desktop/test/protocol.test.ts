@@ -6,10 +6,10 @@ import * as path from "path";
 import {
   BOOTSTRAP_SCRIPT_PATH,
   buildBootstrapScript,
+  getWebviewCsp,
   injectDesktopHtml,
   resolveStaticAssetPath,
   THEME_STYLE_PATH,
-  WEBVIEW_CSP,
 } from "../src/main/protocol";
 
 test("resolveStaticAssetPath resolves valid files and blocks traversal/symlink escapes", () => {
@@ -44,7 +44,7 @@ test("resolveStaticAssetPath resolves valid files and blocks traversal/symlink e
   }
 });
 
-test("injectDesktopHtml uses external bootstrap/theme links with strict CSP and no inline script", () => {
+test("injectDesktopHtml uses external bootstrap/theme links and per-app strict CSP", () => {
   const raw = "<!doctype html><html><head><title>T</title></head><body><div id='root'></div></body></html>";
   const html = injectDesktopHtml(raw, { theme: "light" });
 
@@ -52,14 +52,17 @@ test("injectDesktopHtml uses external bootstrap/theme links with strict CSP and 
   assert.match(html, /name="referrer" content="no-referrer"/);
   assert.ok(html.includes(`<script src="${BOOTSTRAP_SCRIPT_PATH}"></script>`));
   assert.ok(html.includes(`<link rel="stylesheet" href="${THEME_STYLE_PATH}" />`));
-  // 不允许注入内联脚本，保障 script-src 'self'
   assert.equal(/<script(?![^>]*\bsrc=)/i.test(html), false);
 
-  assert.match(WEBVIEW_CSP, /script-src 'self'/);
-  assert.equal(WEBVIEW_CSP.includes("script-src 'self' 'unsafe-inline'"), false);
-  assert.match(WEBVIEW_CSP, /connect-src 'none'/);
-  assert.match(WEBVIEW_CSP, /frame-src 'none'/);
-  assert.match(WEBVIEW_CSP, /object-src 'none'/);
+  const wereadCsp = getWebviewCsp("weread");
+  const xCsp = getWebviewCsp("x");
+  assert.match(wereadCsp, /script-src 'self'/);
+  assert.match(wereadCsp, /img-src 'self' https:\/\/\*\.weread\.qq\.com/);
+  assert.equal(/\bhttps:\s/.test(wereadCsp), false);
+  assert.match(wereadCsp, /media-src 'none'/);
+  assert.match(wereadCsp, /connect-src 'none'/);
+  assert.match(xCsp, /img-src 'self' https:\/\/\*\.twimg\.com/);
+  assert.equal(/\bhttps:\s/.test(xCsp), false);
 
   const script = buildBootstrapScript({ showImg: false, fontSize: 16, theme: "light" });
   assert.match(script, /window\.showImg = false;/);

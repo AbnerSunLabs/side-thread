@@ -52,6 +52,10 @@ import {
   flattenCatalogToc,
   parseCatalogChapters,
 } from "core-weread/wereadCatalog";
+import {
+  isSafeChapterAttrUrl,
+  sanitizeChapterCss,
+} from "core-weread/wereadSanitizer";
 import { ThoughtComposer } from "./components/ThoughtComposer";
 import { vscode } from "./utils/vscode";
 import { useReadSession } from "./hooks/useReadSession";
@@ -172,6 +176,62 @@ function decodeChapterHtml(html: string): string {
 
 function chapterRangeHtml(content: ChapterContent): string {
   return prepareThoughtRangeHtml(decodeChapterHtml(content.html), content.format);
+}
+
+function sanitizeRenderedChapterHtml(raw: string): string {
+  try {
+    const doc = new DOMParser().parseFromString(raw, "text/html");
+    const blockedTags =
+      "script,style,iframe,frame,frameset,object,embed,applet,form,svg,math,noscript,template,textarea,select,button,base,meta,link,input,param,source,track";
+    doc.body.querySelectorAll(blockedTags).forEach(node => node.remove());
+
+    doc.body.querySelectorAll("*").forEach(el => {
+      for (const attr of Array.from(el.attributes)) {
+        const name = attr.name.toLowerCase();
+        if (name.startsWith("on") || name === "srcdoc" || name === "formaction" || name === "srcset") {
+          el.removeAttribute(attr.name);
+          continue;
+        }
+        if (
+          name === "href" ||
+          name === "src" ||
+          name === "xlink:href" ||
+          name === "poster" ||
+          name === "action"
+        ) {
+          if (!isSafeChapterAttrUrl(attr.value, name)) {
+            el.removeAttribute(attr.name);
+          }
+          continue;
+        }
+        if (name === "style") {
+          const safeStyle = attr.value
+            .replace(/url\s*\([^)]*\)/gi, "none")
+            .replace(/expression\s*\([^)]*\)/gi, "")
+            .replace(/javascript\s*:/gi, "")
+            .split(";")
+            .map(s => s.trim())
+            .filter(Boolean)
+            .filter(d => {
+              const prop = d.split(":")[0]?.trim().toLowerCase() || "";
+              return (
+                prop !== "position" &&
+                prop !== "z-index" &&
+                prop !== "pointer-events" &&
+                prop !== "all" &&
+                prop !== "content"
+              );
+            })
+            .join("; ");
+          if (safeStyle) el.setAttribute("style", safeStyle);
+          else el.removeAttribute("style");
+        }
+      }
+    });
+    return doc.body.innerHTML;
+  } catch {
+    return "";
+  }
 }
 
 function replaceFootnotes(raw: string): string {
@@ -1167,18 +1227,19 @@ const App: React.FC = () => {
 
     if (chapterContent.format === "txt") {
       const source = prepareThoughtRangeHtml(html, "txt");
-      return displayedThoughtHtml(
-        injectUnderlines(source, underlines),
-        "txt",
+      return sanitizeRenderedChapterHtml(
+        displayedThoughtHtml(injectUnderlines(source, underlines), "txt"),
       );
     }
 
     // 先处理无划线版本，作为注入失败时的回退基准
-    const baseHtml = replaceFootnotes(stripChapterWrappers(html));
+    const baseHtml = sanitizeRenderedChapterHtml(
+      replaceFootnotes(stripChapterWrappers(html)),
+    );
     if (!underlines.length) return baseHtml;
 
-    const injectedHtml = replaceFootnotes(
-      stripChapterWrappers(injectUnderlines(html, underlines)),
+    const injectedHtml = sanitizeRenderedChapterHtml(
+      replaceFootnotes(stripChapterWrappers(injectUnderlines(html, underlines))),
     );
 
     // 注入若仍破坏结构，DOMParser 会丢掉后续节点；纯文本变短则回退
@@ -1194,6 +1255,11 @@ const App: React.FC = () => {
 
     return injectedHtml;
   }, [chapterContent, underlines]);
+
+  const safeChapterStyle = useMemo(
+    () => sanitizeChapterCss(chapterContent?.style || ""),
+    [chapterContent?.style],
+  );
 
   useEffect(() => {
     if (!bestThoughtsVisible || !currentRange) return;
@@ -1282,7 +1348,7 @@ const App: React.FC = () => {
                     } as React.CSSProperties
                   }
                 >
-                  <style>{chapterContent.style || ""}</style>
+                  <style>{safeChapterStyle}</style>
                   <div className="chapter-header">
                     {catalog[currentChapterIdx]?.title}
                   </div>

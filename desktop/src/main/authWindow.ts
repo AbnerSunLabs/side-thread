@@ -23,12 +23,23 @@ export function serializeCookies(cookies: Cookie[]): string {
     .join("; ");
 }
 
-export function isAllowedLoginUrl(rawUrl: string, allowedHosts: string[]): boolean {
+/**
+ * 精确白名单校验：普通项仅匹配完全一致的主机名；以 `*.` 开头的项匹配子域，
+ * 避免放行父域时把子框架专用域误暴露给主文档。
+ */
+export function isAllowedLoginUrl(rawUrl: string, allowedPatterns: string[]): boolean {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== "https:") return false;
     const host = parsed.hostname.toLowerCase();
-    return allowedHosts.some(domain => host === domain || host.endsWith(`.${domain}`));
+    return allowedPatterns.some((pattern) => {
+      const normalized = pattern.toLowerCase();
+      if (normalized.startsWith("*.")) {
+        const suffix = normalized.slice(1); // ".example.com"
+        return host.endsWith(suffix) && host.length > suffix.length;
+      }
+      return host === normalized;
+    });
   } catch {
     return false;
   }
@@ -47,10 +58,13 @@ export function hasRequiredXCookies(cookies: Pick<Cookie, "name" | "value">[]): 
 }
 
 function lockDownLoginSession(loginSession: Electron.Session) {
-  // 第三方登录页默认拒绝一切权限申请（摄像头、定位、通知、剪贴板等）
+  // 第三方登录页默认拒绝一切权限申请与文件下载
   loginSession.setPermissionCheckHandler(() => false);
   loginSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
     callback(false);
+  });
+  loginSession.on("will-download", (_event, item) => {
+    item.cancel();
   });
 }
 
@@ -61,7 +75,7 @@ function attachNavigationGuards(
 ) {
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (isAllowedLoginUrl(url, allowedMainHosts)) {
-      void win.loadURL(url);
+      win.loadURL(url).catch(() => {});
     }
     return { action: "deny" };
   });
@@ -72,7 +86,6 @@ function attachNavigationGuards(
     }
   });
 
-  // 服务端 3xx 重定向同样必须复检白名单
   win.webContents.on("will-redirect", (event, url, _isInPlace, isMainFrame) => {
     const hosts = isMainFrame ? allowedMainHosts : allowedFrameHosts;
     if (!isAllowedLoginUrl(url, hosts)) {
@@ -104,11 +117,12 @@ export async function openWereadLoginWindow(
   return new Promise<LoginResult>((resolve) => {
     let settled = false;
     let checking = false;
+    let recheckPending = false;
+    let closingByUser = false;
 
     const finish = async (result: LoginResult) => {
       if (settled) return;
       settled = true;
-      options.onWindowClosed?.();
       try {
         await loginSession.clearStorageData();
       } catch {
@@ -117,6 +131,7 @@ export async function openWereadLoginWindow(
       if (!win.isDestroyed()) {
         win.close();
       }
+      options.onWindowClosed?.();
       resolve(result);
     };
 
@@ -137,16 +152,31 @@ export async function openWereadLoginWindow(
     });
     options.onWindowCreated?.(win);
 
-    const allowedMainHosts = ["weread.qq.com", "open.weixin.qq.com", "wx.qq.com"];
-    const allowedFrameHosts = [...allowedMainHosts, "res.wx.qq.com", "lp.open.weixin.qq.com"];
+    // 主文档与子框架白名单严格区分，主文档仅允许精确官方登录主机
+    const allowedMainHosts = [
+      "weread.qq.com",
+      "open.weixin.qq.com",
+      "wx.qq.com",
+      "wx2.qq.com",
+    ];
+    const allowedFrameHosts = [
+      ...allowedMainHosts,
+      "res.wx.qq.com",
+      "lp.open.weixin.qq.com",
+      "*.weread.qq.com",
+    ];
     attachNavigationGuards(win, allowedMainHosts, allowedFrameHosts);
 
     const checkCookies = async () => {
-      if (settled || checking || win.isDestroyed()) return;
+      if (settled || closingByUser || win.isDestroyed()) return;
+      if (checking) {
+        recheckPending = true;
+        return;
+      }
       checking = true;
       try {
         const cookies = await loginSession.cookies.get({ url: "https://weread.qq.com" });
-        if (settled || win.isDestroyed()) return;
+        if (settled || closingByUser || win.isDestroyed()) return;
         if (hasRequiredWereadCookies(cookies)) {
           const serialized = serializeCookies(cookies);
           const committed = await onCaptured(serialized);
@@ -163,6 +193,10 @@ export async function openWereadLoginWindow(
         });
       } finally {
         checking = false;
+        if (recheckPending && !settled && !closingByUser && !win.isDestroyed()) {
+          recheckPending = false;
+          void checkCookies();
+        }
       }
     };
 
@@ -173,7 +207,7 @@ export async function openWereadLoginWindow(
       void checkCookies();
     });
     win.webContents.on("did-fail-load", (_event, errorCode, _desc, _url, isMainFrame) => {
-      // -3 (ERR_ABORTED) 常见于正常跳转取消，不视为网络失败
+      if (settled || closingByUser || win.isDestroyed()) return;
       if (isMainFrame && errorCode !== -3) {
         void finish({
           ok: false,
@@ -181,11 +215,15 @@ export async function openWereadLoginWindow(
         });
       }
     });
+    win.on("close", () => {
+      closingByUser = true;
+    });
     win.on("closed", () => {
       void finish({ ok: false, canceled: true });
     });
 
     win.loadURL("https://weread.qq.com/").catch(() => {
+      if (settled || closingByUser || win.isDestroyed()) return;
       void finish({
         ok: false,
         error: "微信读书登录页加载失败，请检查网络后重试",
@@ -209,12 +247,13 @@ export async function openXLoginWindow(
   return new Promise<LoginResult>((resolve) => {
     let settled = false;
     let checking = false;
+    let recheckPending = false;
+    let closingByUser = false;
     let capturedAuth = "";
 
     const finish = async (result: LoginResult) => {
       if (settled) return;
       settled = true;
-      options.onWindowClosed?.();
       try {
         loginSession.webRequest.onBeforeSendHeaders(null);
         await loginSession.clearStorageData();
@@ -224,6 +263,7 @@ export async function openXLoginWindow(
       if (!win.isDestroyed()) {
         win.close();
       }
+      options.onWindowClosed?.();
       resolve(result);
     };
 
@@ -246,25 +286,32 @@ export async function openXLoginWindow(
 
     const allowedMainHosts = [
       "x.com",
+      "www.x.com",
       "twitter.com",
+      "www.twitter.com",
       "accounts.google.com",
       "appleid.apple.com",
     ];
     const allowedFrameHosts = [
       ...allowedMainHosts,
-      "arkoselabs.com",
-      "funcaptcha.com",
+      "*.x.com",
+      "*.twitter.com",
+      "*.arkoselabs.com",
+      "*.funcaptcha.com",
       "challenges.cloudflare.com",
     ];
     attachNavigationGuards(win, allowedMainHosts, allowedFrameHosts);
 
     const checkReady = async () => {
-      if (settled || checking || !capturedAuth || win.isDestroyed()) return;
+      if (settled || closingByUser || !capturedAuth || win.isDestroyed()) return;
+      if (checking) {
+        recheckPending = true;
+        return;
+      }
       checking = true;
       try {
-        // 仅读取实际请求域 https://x.com 的权威 Cookie，避免跨域同名字段互相覆盖
         const xCookies = await loginSession.cookies.get({ url: "https://x.com" });
-        if (settled || win.isDestroyed()) return;
+        if (settled || closingByUser || win.isDestroyed()) return;
         if (hasRequiredXCookies(xCookies)) {
           const serialized = serializeCookies(xCookies);
           const committed = await onCaptured(serialized, capturedAuth);
@@ -281,6 +328,10 @@ export async function openXLoginWindow(
         });
       } finally {
         checking = false;
+        if (recheckPending && !settled && !closingByUser && !win.isDestroyed()) {
+          recheckPending = false;
+          void checkReady();
+        }
       }
     };
 
@@ -308,6 +359,7 @@ export async function openXLoginWindow(
     });
 
     win.webContents.on("did-fail-load", (_event, errorCode, _desc, _url, isMainFrame) => {
+      if (settled || closingByUser || win.isDestroyed()) return;
       if (isMainFrame && errorCode !== -3) {
         void finish({
           ok: false,
@@ -316,11 +368,16 @@ export async function openXLoginWindow(
       }
     });
 
+    win.on("close", () => {
+      closingByUser = true;
+    });
+
     win.on("closed", () => {
       void finish({ ok: false, canceled: true });
     });
 
     win.loadURL("https://x.com/i/flow/login").catch(() => {
+      if (settled || closingByUser || win.isDestroyed()) return;
       void finish({
         ok: false,
         error: "X 登录页加载失败，请检查网络或代理后重试",

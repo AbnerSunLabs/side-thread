@@ -10,16 +10,20 @@ const appsDir = "/Applications";
 const targetApp = path.join(appsDir, "TouchFish.app");
 const expectedBundleId = "com.abnersunlabs.touchfish";
 
-function verifyBundle(appPath) {
+function readBundleId(appPath) {
   const plistPath = path.join(appPath, "Contents", "Info.plist");
   if (!fs.existsSync(plistPath)) {
     throw new Error(`缺少 Info.plist: ${appPath}`);
   }
-  const bundleId = execFileSync(
+  return execFileSync(
     "/usr/bin/plutil",
     ["-extract", "CFBundleIdentifier", "raw", "-o", "-", plistPath],
     { encoding: "utf-8" },
   ).trim();
+}
+
+function verifyBundle(appPath) {
+  const bundleId = readBundleId(appPath);
   if (bundleId !== expectedBundleId) {
     throw new Error(`应用标识不匹配：期望 ${expectedBundleId}，实际 ${bundleId}`);
   }
@@ -35,28 +39,47 @@ if (!fs.existsSync(builtApp)) {
 
 verifyBundle(builtApp);
 
+// 若目标已存在，先核验其身份确实属于 TouchFish，避免误替换同名无关应用
+const hadExisting = fs.existsSync(targetApp);
+if (hadExisting) {
+  const existingId = readBundleId(targetApp);
+  if (existingId !== expectedBundleId) {
+    console.error(`[TouchFish] 目标 ${targetApp} 标识为 ${existingId}，不是 TouchFish，已拒绝覆盖`);
+    process.exit(1);
+  }
+}
+
 const stagingApp = path.join(appsDir, `.TouchFish-staging-${Date.now()}.app`);
 const backupApp = path.join(appsDir, `.TouchFish-backup-${Date.now()}.app`);
-const hadExisting = fs.existsSync(targetApp);
+let movedOldToBackup = false;
+let movedNewToTarget = false;
 
 try {
-  // 先复制到目标目录暂存并复核签名，再原子替换，失败时自动恢复旧版
   execFileSync("/usr/bin/ditto", [builtApp, stagingApp], { stdio: "inherit" });
   verifyBundle(stagingApp);
 
   if (hadExisting) {
     fs.renameSync(targetApp, backupApp);
+    movedOldToBackup = true;
   }
   fs.renameSync(stagingApp, targetApp);
-  if (hadExisting) {
-    fs.rmSync(backupApp, { recursive: true, force: true });
-  }
-  console.log(`[TouchFish] 已安全安装到: ${targetApp}`);
+  movedNewToTarget = true;
 } catch (error) {
   fs.rmSync(stagingApp, { recursive: true, force: true });
-  if (hadExisting && fs.existsSync(backupApp) && !fs.existsSync(targetApp)) {
+  if (movedOldToBackup && !movedNewToTarget && fs.existsSync(backupApp) && !fs.existsSync(targetApp)) {
     fs.renameSync(backupApp, targetApp);
   }
   console.error("[TouchFish] 安装失败，已保留原有应用");
   throw error;
 }
+
+// 备份清理独立捕获，确保不影响已成功上线的新应用
+if (movedOldToBackup) {
+  try {
+    fs.rmSync(backupApp, { recursive: true, force: true });
+  } catch {
+    console.warn(`[TouchFish] 旧应用备份清理失败，可手动删除: ${backupApp}`);
+  }
+}
+
+console.log(`[TouchFish] 已安全安装到: ${targetApp}`);

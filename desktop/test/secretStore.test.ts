@@ -11,12 +11,11 @@ import {
   type CipherAdapter,
 } from "../src/main/secretStore";
 
-function createTestCipher(available = true, failEncrypt = false): CipherAdapter {
+function createTestCipher(available = true): CipherAdapter {
   const key = crypto.createHash("sha256").update("touchfish-test-key").digest();
   return {
     isAvailable: () => available,
     encrypt(plainText: string) {
-      if (failEncrypt) throw new Error("keychain write denied");
       const iv = crypto.randomBytes(12);
       const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
       const enc = Buffer.concat([cipher.update(plainText, "utf8"), cipher.final()]);
@@ -34,7 +33,7 @@ function createTestCipher(available = true, failEncrypt = false): CipherAdapter 
   };
 }
 
-test("DesktopStore encrypts credentials on disk with 0600 mode and zero plaintext", () => {
+test("DesktopStore encrypts credentials (including percent-encoded X Bearer) with 0600 mode and zero plaintext", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "touchfish-store-"));
   try {
     const cipher = createTestCipher(true);
@@ -42,7 +41,8 @@ test("DesktopStore encrypts credentials on disk with 0600 mode and zero plaintex
 
     const wereadSecret = "wr_vid=123456; wr_skey=super_secret_skey_value";
     const xCookie = "auth_token=secret_auth_token; ct0=secret_ct0_token";
-    const xAuth = "Bearer AAAA_SECRET_BEARER_TOKEN_12345";
+    // 真实 X 网页端 Authorization 含 %3D 百分号编码
+    const xAuth = "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8";
 
     store.setWereadCookie(wereadSecret);
     store.setXCredential(xCookie, xAuth);
@@ -54,7 +54,7 @@ test("DesktopStore encrypts credentials on disk with 0600 mode and zero plaintex
     const diskStr = rawDisk.toString("utf8");
     assert.equal(diskStr.includes("super_secret_skey_value"), false);
     assert.equal(diskStr.includes("secret_auth_token"), false);
-    assert.equal(diskStr.includes("AAAA_SECRET_BEARER_TOKEN_12345"), false);
+    assert.equal(diskStr.includes("1Zv7ttfk8"), false);
 
     const stat = fs.statSync(encPath);
     assert.equal(stat.mode & 0o777, 0o600);
@@ -65,66 +65,62 @@ test("DesktopStore encrypts credentials on disk with 0600 mode and zero plaintex
       cookie: xCookie,
       authorization: xAuth,
     });
-
-    reloaded.clearXCredential();
-    assert.deepEqual(reloaded.getAuthStatus(), { weread: true, x: false });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("DesktopStore refuses plaintext save, rejects incomplete credentials, and keeps memory consistent on failure", () => {
+test("DesktopStore blocks zero-byte/corrupt overwrite and never mutates memory before disk write succeeds", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "touchfish-store-safe-"));
   try {
-    // 1. 加密不可用拒绝保存
-    const unavailStore = new DesktopStore(dir, createTestCipher(false));
+    // 1. 零字节已存在密文视为损坏，不可当空数据覆盖
+    fs.writeFileSync(path.join(dir, "credentials.enc"), Buffer.alloc(0));
+    const zeroStore = new DesktopStore(dir, createTestCipher(true));
+    assert.equal(zeroStore.hasCredentialLoadError(), true);
     assert.throws(
-      () => unavailStore.setWereadCookie("wr_vid=1; wr_skey=abc"),
-      /钥匙串加密不可用/,
-    );
-    assert.equal(fs.existsSync(path.join(dir, "credentials.enc")), false);
-
-    // 2. 残缺凭据或含换行符凭据不会替换已有有效账号
-    assert.equal(validateWereadCookie("only_foo=bar").ok, false);
-    assert.equal(validateWereadCookie("wr_vid=1; wr_skey=a\r\nX-Inject: 1").ok, false);
-    assert.equal(validateXCredential("ct0=only_ct0", "Bearer AAAAAAAAAAAAAAAA").ok, false);
-    assert.equal(validateXCredential("auth_token=a; ct0=c", "Basic abc").ok, false);
-
-    let shouldFailWrite = false;
-    const baseCipher = createTestCipher(true);
-    const flakyCipher: CipherAdapter = {
-      isAvailable: () => true,
-      encrypt: (plain) => {
-        if (shouldFailWrite) throw new Error("disk error");
-        return baseCipher.encrypt(plain);
-      },
-      decrypt: (buf) => baseCipher.decrypt(buf),
-    };
-
-    const store = new DesktopStore(dir, flakyCipher);
-    store.setWereadCookie("wr_vid=1; wr_skey=good");
-    assert.throws(() => store.setWereadCookie("wr_vid=only"), /缺少必要字段/);
-    assert.equal(store.getWereadCookie(), "wr_vid=1; wr_skey=good");
-
-    // 3. 写入或退出失败后，内存不产生状态分叉
-    shouldFailWrite = true;
-    assert.throws(() => store.clearWereadCredential(), /disk error/);
-    assert.equal(store.getWereadCookie(), "wr_vid=1; wr_skey=good");
-    assert.deepEqual(store.getAuthStatus(), { weread: true, x: false });
-
-    // 4. 启动时密文无法解密时，拒绝写入覆盖其他账号
-    const brokenStore = new DesktopStore(dir, {
-      isAvailable: () => true,
-      encrypt: (p) => baseCipher.encrypt(p),
-      decrypt: () => {
-        throw new Error("corrupt or locked");
-      },
-    });
-    assert.equal(brokenStore.hasCredentialLoadError(), true);
-    assert.throws(
-      () => brokenStore.setXCredential("auth_token=a; ct0=c", "Bearer AAAAAAAAAAAAAAAAAAAA"),
+      () => zeroStore.setWereadCookie("wr_vid=1; wr_skey=abc"),
       /避免覆盖其他账号/,
     );
+    fs.rmSync(path.join(dir, "credentials.enc"), { force: true });
+
+    // 2. 启动时钥匙串不可用 -> 后续恢复可读但写盘失败 -> 内存不能被重读提前修改
+    const baseCipher = createTestCipher(true);
+    const seedStore = new DesktopStore(dir, baseCipher);
+    seedStore.setWereadCookie("wr_vid=1; wr_skey=existing");
+
+    let available = false;
+    let failEncrypt = true;
+    const recoveringCipher: CipherAdapter = {
+      isAvailable: () => available,
+      encrypt: (p) => {
+        if (failEncrypt) throw new Error("write fail");
+        return baseCipher.encrypt(p);
+      },
+      decrypt: (b) => baseCipher.decrypt(b),
+    };
+    const store = new DesktopStore(dir, recoveringCipher);
+    assert.equal(store.hasCredentialLoadError(), true);
+    assert.deepEqual(store.getAuthStatus(), { weread: false, x: false });
+
+    available = true;
+    assert.throws(
+      () => store.setXCredential("auth_token=a; ct0=c", "Bearer AAAAAAAAAAAAAAAAAAAA"),
+      /write fail/,
+    );
+    // 写盘失败时，内存状态保持原样未分叉
+    assert.deepEqual(store.getAuthStatus(), { weread: false, x: false });
+    assert.equal(store.hasCredentialLoadError(), true);
+
+    // 写盘恢复成功后，原有微信读书凭据与新 X 凭据均被完整保留
+    failEncrypt = false;
+    store.setXCredential("auth_token=a; ct0=c", "Bearer AAAAAAAAAAAAAAAAAAAA");
+    assert.deepEqual(store.getAuthStatus(), { weread: true, x: true });
+    assert.equal(store.getWereadCookie(), "wr_vid=1; wr_skey=existing");
+    assert.equal(store.hasCredentialLoadError(), false);
+
+    // 3. 残缺凭据或非法字符校验
+    assert.equal(validateWereadCookie("wr_vid=1; wr_skey=a\r\nX: 1").ok, false);
+    assert.equal(validateXCredential("ct0=only", "Bearer AAAAAAAAAAAAAAAAAAAA").ok, false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

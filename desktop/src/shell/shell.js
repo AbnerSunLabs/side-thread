@@ -256,6 +256,7 @@
       showNotice(res.error || "清除登录状态失败", "error");
       return;
     }
+    clearManualInputs();
     if (res.snapshot) snapshot = res.snapshot;
     render();
   });
@@ -266,6 +267,7 @@
       showNotice(res.error || "清除登录状态失败", "error");
       return;
     }
+    clearManualInputs();
     if (res.snapshot) snapshot = res.snapshot;
     render();
   });

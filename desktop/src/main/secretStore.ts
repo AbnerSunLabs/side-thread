@@ -43,7 +43,8 @@ export interface CipherAdapter {
 }
 
 const CONTROL_CHAR_RE = /[\r\n\0]/;
-const BEARER_RE = /^Bearer\s+[A-Za-z0-9._~+/=-]{16,}$/;
+// X 官方网页 Bearer 令牌包含百分号编码（如 %3D）
+const BEARER_RE = /^Bearer\s+[A-Za-z0-9._~+/=%-]{16,}$/;
 
 export function validateWereadCookie(cookie: string): { ok: boolean; error?: string } {
   const trimmed = cookie.trim();
@@ -161,6 +162,24 @@ export function createElectronCipherAdapter(safeStorage: {
   };
 }
 
+function parseCredentialRecord(parsed: unknown): StoredCredentials | null {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return null;
+  }
+  const record = parsed as Record<string, unknown>;
+  const allowedKeys = new Set(["wereadCookie", "xCookie", "xAuthorization"]);
+  for (const [k, v] of Object.entries(record)) {
+    if (!allowedKeys.has(k)) return null;
+    if (v !== undefined && typeof v !== "string") return null;
+  }
+  return {
+    wereadCookie: typeof record.wereadCookie === "string" ? record.wereadCookie.trim() || undefined : undefined,
+    xCookie: typeof record.xCookie === "string" ? record.xCookie.trim() || undefined : undefined,
+    xAuthorization:
+      typeof record.xAuthorization === "string" ? record.xAuthorization.trim() || undefined : undefined,
+  };
+}
+
 export class DesktopStore {
   private readonly prefsPath: string;
   private readonly credsPath: string;
@@ -175,7 +194,14 @@ export class DesktopStore {
     this.prefsPath = path.join(userDataDir, "preferences.json");
     this.credsPath = path.join(userDataDir, "credentials.enc");
     this.prefs = this.loadPreferences();
-    this.reloadCredentials();
+    const initial = this.readCredentialsFromDisk();
+    if (initial.ok) {
+      this.creds = initial.creds;
+      this.credsLoadFailed = false;
+    } else {
+      this.creds = {};
+      this.credsLoadFailed = true;
+    }
   }
 
   private loadPreferences(): DesktopPreferences {
@@ -190,46 +216,35 @@ export class DesktopStore {
     }
   }
 
-  private reloadCredentials(): boolean {
+  /**
+   * 纯读取，不修改内存状态；区分“文件不存在”与“文件损坏/零字节/解密失败/结构异常”。
+   */
+  private readCredentialsFromDisk():
+    | { ok: true; creds: StoredCredentials }
+    | { ok: false } {
     if (!fs.existsSync(this.credsPath)) {
-      this.creds = {};
-      this.credsLoadFailed = false;
-      return true;
+      return { ok: true, creds: {} };
     }
 
     if (!this.cipher.isAvailable()) {
-      this.creds = {};
-      this.credsLoadFailed = true;
-      return false;
+      return { ok: false };
     }
 
     try {
       const encrypted = fs.readFileSync(this.credsPath);
+      // 已存在但零字节视为文件损坏，避免误当空数据覆盖原账号
       if (encrypted.length === 0) {
-        this.creds = {};
-        this.credsLoadFailed = false;
-        return true;
+        return { ok: false };
       }
       const decrypted = this.cipher.decrypt(encrypted);
       const parsed = JSON.parse(decrypted);
-      if (!parsed || typeof parsed !== "object") {
-        this.creds = {};
-        this.credsLoadFailed = true;
-        return false;
+      const validated = parseCredentialRecord(parsed);
+      if (!validated) {
+        return { ok: false };
       }
-      const record = parsed as Record<string, unknown>;
-      this.creds = {
-        wereadCookie: typeof record.wereadCookie === "string" ? record.wereadCookie.trim() || undefined : undefined,
-        xCookie: typeof record.xCookie === "string" ? record.xCookie.trim() || undefined : undefined,
-        xAuthorization:
-          typeof record.xAuthorization === "string" ? record.xAuthorization.trim() || undefined : undefined,
-      };
-      this.credsLoadFailed = false;
-      return true;
+      return { ok: true, creds: validated };
     } catch {
-      this.creds = {};
-      this.credsLoadFailed = true;
-      return false;
+      return { ok: false };
     }
   }
 
@@ -237,7 +252,6 @@ export class DesktopStore {
     try {
       atomicWriteFile(this.prefsPath, JSON.stringify(this.prefs, null, 2));
     } catch {
-      // 磁盘满或目录只读时不让偏好持久化打断主进程
       console.warn("[TouchFish] 保存偏好设置失败");
     }
   }
@@ -246,18 +260,25 @@ export class DesktopStore {
     if (!this.cipher.isAvailable()) {
       throw new Error("系统钥匙串加密不可用，已拒绝明文保存账号凭据");
     }
-    // 启动时密文未成功解密的话，写入前先重读一次；仍无法读取则中止，防止覆盖另一账号凭据
-    if (this.credsLoadFailed && !this.reloadCredentials()) {
-      throw new Error("无法读取原有加密凭据，为避免覆盖其他账号已中止保存");
+
+    // 若启动时读取失败，先无副作用地重读到局部变量；仍失败则中止，且绝不在写盘前修改内存
+    let baseCreds: StoredCredentials = this.creds;
+    if (this.credsLoadFailed) {
+      const recovered = this.readCredentialsFromDisk();
+      if (!recovered.ok) {
+        throw new Error("无法读取原有加密凭据，为避免覆盖其他账号已中止保存");
+      }
+      baseCreds = recovered.creds;
     }
 
-    const nextCreds: StoredCredentials = { ...this.creds };
+    const nextCreds: StoredCredentials = { ...baseCreds };
     mutator(nextCreds);
 
     const payload = JSON.stringify(nextCreds);
     const encrypted = this.cipher.encrypt(payload);
     atomicWriteFile(this.credsPath, encrypted, 0o600);
-    // 只有磁盘写入成功后才提交内存状态，保证内存与磁盘一致
+
+    // 仅在磁盘原子落盘成功后才提交内存状态
     this.creds = nextCreds;
     this.credsLoadFailed = false;
   }

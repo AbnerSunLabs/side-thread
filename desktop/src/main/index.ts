@@ -26,18 +26,14 @@ import {
   BOOTSTRAP_SCRIPT_PATH,
   buildBootstrapScript,
   getMimeType,
+  getWebviewCsp,
   injectDesktopHtml,
   resolveStaticAssetPath,
   THEME_STYLE_PATH,
-  WEBVIEW_CSP,
 } from "./protocol";
 import { openWereadLoginWindow, openXLoginWindow } from "./authWindow";
 import { installAppMenu } from "./menu";
-import {
-  sanitizeErrorMessage,
-  WereadDesktopService,
-  type WebviewMessage,
-} from "../services/wereadService";
+import { WereadDesktopService, type WebviewMessage } from "../services/wereadService";
 import { XDesktopService } from "../services/xService";
 import { downloadXImageWithSaveDialog } from "../services/imageDownload";
 
@@ -155,6 +151,13 @@ class TouchFishDesktopApp {
     weread: null,
     x: null,
   };
+  private loginInProgress: Record<DesktopAppId, boolean> = {
+    weread: false,
+    x: false,
+  };
+  // 按文档代次控制页面 IPC 资格：切号前同步吊销旧文档，仅新加载的 epoch 文档可通行
+  private viewAuthEpoch: Record<DesktopAppId, number> = { weread: 1, x: 1 };
+  private viewAuthorized: Record<DesktopAppId, boolean> = { weread: false, x: false };
   private isQuitting = false;
 
   private get distRoot(): string {
@@ -171,6 +174,23 @@ class TouchFishDesktopApp {
 
   private getShellFileUrl(): string {
     return pathToFileURL(this.getShellHtmlPath()).href;
+  }
+
+  private getViewUrl(target: DesktopAppId, epoch: number): string {
+    return `${PROTOCOL_SCHEME}://${target}/index.html?epoch=${epoch}`;
+  }
+
+  private isFrameAuthorizedForApp(target: DesktopAppId, frameUrl: string): boolean {
+    if (!this.viewAuthorized[target]) return false;
+    try {
+      const parsed = new URL(frameUrl);
+      if (parsed.protocol !== `${PROTOCOL_SCHEME}:` || parsed.hostname !== target) {
+        return false;
+      }
+      return parsed.searchParams.get("epoch") === String(this.viewAuthEpoch[target]);
+    } catch {
+      return false;
+    }
   }
 
   private getSnapshot() {
@@ -215,7 +235,16 @@ class TouchFishDesktopApp {
     view.webContents.send("touchfish:webview:reply", message);
   }
 
-  private async resetViewClientState(target: DesktopAppId) {
+  /**
+   * 切号/登出前同步吊销旧文档 IPC 资格并递增 epoch，返回新 epoch 供后续重载使用。
+   */
+  private revokeViewAuthSynchronously(target: DesktopAppId): number {
+    this.viewAuthorized[target] = false;
+    this.viewAuthEpoch[target] += 1;
+    return this.viewAuthEpoch[target];
+  }
+
+  private async reloadViewWithFreshEpoch(target: DesktopAppId, epoch: number) {
     this.store.setScrollPosition(target, 0);
     const view = target === "weread" ? this.wereadView : this.xView;
     if (!view || view.webContents.isDestroyed()) return;
@@ -227,8 +256,30 @@ class TouchFishDesktopApp {
     } catch {
       // 忽略清理前端本地状态失败
     }
-    if (!view.webContents.isDestroyed()) {
-      view.webContents.reload();
+    if (!view.webContents.isDestroyed() && this.viewAuthEpoch[target] === epoch) {
+      await view.webContents.loadURL(this.getViewUrl(target, epoch)).catch(() => {});
+    }
+  }
+
+  private syncRecoveredSiblingService(
+    changedTarget: DesktopAppId,
+    hadSiblingAuthBefore: boolean,
+  ) {
+    if (hadSiblingAuthBefore) return;
+    if (changedTarget === "x") {
+      const recoveredWeread = this.store.getWereadCookie();
+      if (recoveredWeread) {
+        const nextEpoch = this.revokeViewAuthSynchronously("weread");
+        this.wereadService.syncCookie(recoveredWeread);
+        void this.reloadViewWithFreshEpoch("weread", nextEpoch);
+      }
+    } else {
+      const recoveredX = this.store.getXRawCredential();
+      if (recoveredX) {
+        const nextEpoch = this.revokeViewAuthSynchronously("x");
+        this.xService.notifyCredentialChanged();
+        void this.reloadViewWithFreshEpoch("x", nextEpoch);
+      }
     }
   }
 
@@ -292,7 +343,7 @@ class TouchFishDesktopApp {
             status: 200,
             headers: {
               "content-type": mime,
-              "content-security-policy": WEBVIEW_CSP,
+              "content-security-policy": getWebviewCsp(host),
               "cache-control": "no-store",
             },
           });
@@ -350,6 +401,20 @@ class TouchFishDesktopApp {
       }
     });
 
+    // 仅当导航提交的新文档携带当前 viewAuthEpoch 时，才授予消息通行资格
+    view.webContents.on("did-navigate", (_event, url) => {
+      try {
+        const parsed = new URL(url);
+        const committedEpoch = parsed.searchParams.get("epoch");
+        this.viewAuthorized[target] =
+          parsed.protocol === `${PROTOCOL_SCHEME}:` &&
+          parsed.hostname === target &&
+          committedEpoch === String(this.viewAuthEpoch[target]);
+      } catch {
+        this.viewAuthorized[target] = false;
+      }
+    });
+
     view.webContents.on("did-finish-load", () => {
       const prefs = this.store.getPreferences();
       this.sendToView(target, {
@@ -370,7 +435,9 @@ class TouchFishDesktopApp {
       }
     });
 
-    void view.webContents.loadURL(`${PROTOCOL_SCHEME}://${target}/index.html`);
+    const initialEpoch = this.viewAuthEpoch[target];
+    this.viewAuthorized[target] = false;
+    void view.webContents.loadURL(this.getViewUrl(target, initialEpoch)).catch(() => {});
     return view;
   }
 
@@ -440,7 +507,8 @@ class TouchFishDesktopApp {
 
   private setShowImg(showImg: boolean) {
     this.store.updatePreferences({ showImg });
-    this.xView?.webContents.reload();
+    const xEpoch = this.viewAuthEpoch.x;
+    this.xView?.webContents.loadURL(this.getViewUrl("x", xEpoch)).catch(() => {});
     this.broadcastSnapshot();
   }
 
@@ -469,7 +537,8 @@ class TouchFishDesktopApp {
       void this.wereadService.stopSession();
     }
     const view = active === "weread" ? this.wereadView : this.xView;
-    view?.webContents.reload();
+    const epoch = this.viewAuthEpoch[active];
+    view?.webContents.loadURL(this.getViewUrl(active, epoch)).catch(() => {});
   }
 
   private async openLogin(target: DesktopAppId) {
@@ -478,9 +547,15 @@ class TouchFishDesktopApp {
       existing.focus();
       return { ok: false, canceled: true };
     }
+    // 登录收尾（清理旧存储并重载视图）尚未完成前禁止同服务并发开新登录
+    if (this.loginInProgress[target]) {
+      return { ok: false, canceled: true };
+    }
 
+    this.loginInProgress[target] = true;
     this.authGeneration[target] += 1;
     const expectedGen = this.authGeneration[target];
+    let committedEpoch: number | null = null;
 
     const windowOpts = {
       parent: this.mainWindow,
@@ -494,41 +569,66 @@ class TouchFishDesktopApp {
       },
     };
 
-    if (target === "weread") {
-      const result = await openWereadLoginWindow(windowOpts, (cookie) => {
-        if (this.authGeneration.weread !== expectedGen) return false;
-        this.store.setWereadCookie(cookie);
-        this.wereadService.syncCookie(cookie);
+    try {
+      if (target === "weread") {
+        const result = await openWereadLoginWindow(windowOpts, (cookie) => {
+          if (this.authGeneration.weread !== expectedGen) return false;
+          const hadXBefore = Boolean(this.store.getXRawCredential());
+          // 切凭据前先同步吊销旧视图 IPC 资格，避免旧页面在重载前调用新账号
+          const nextEpoch = this.revokeViewAuthSynchronously("weread");
+          try {
+            this.store.setWereadCookie(cookie);
+          } catch (error) {
+            this.viewAuthorized.weread = true;
+            throw error;
+          }
+          this.wereadService.syncCookie(cookie);
+          this.syncRecoveredSiblingService("weread", hadXBefore);
+          committedEpoch = nextEpoch;
+          return true;
+        });
+
+        if (result.ok && committedEpoch !== null) {
+          this.modalOpen = false;
+          this.updateViewLayout();
+          this.broadcastSnapshot();
+          this.notifyShell("微信读书登录成功");
+          await this.reloadViewWithFreshEpoch("weread", committedEpoch);
+        } else if (result.error) {
+          this.notifyShell(result.error, "error");
+        }
+        return result;
+      }
+
+      const result = await openXLoginWindow(windowOpts, (cookie, authorization) => {
+        if (this.authGeneration.x !== expectedGen) return false;
+        const hadWereadBefore = Boolean(this.store.getWereadCookie());
+        const nextEpoch = this.revokeViewAuthSynchronously("x");
+        try {
+          this.store.setXCredential(cookie, authorization);
+        } catch (error) {
+          this.viewAuthorized.x = true;
+          throw error;
+        }
+        this.xService.notifyCredentialChanged();
+        this.syncRecoveredSiblingService("x", hadWereadBefore);
+        committedEpoch = nextEpoch;
         return true;
       });
-      if (result.ok && this.authGeneration.weread === expectedGen) {
+
+      if (result.ok && committedEpoch !== null) {
         this.modalOpen = false;
         this.updateViewLayout();
         this.broadcastSnapshot();
-        this.notifyShell("微信读书登录成功");
-        await this.resetViewClientState("weread");
+        this.notifyShell("X 登录成功");
+        await this.reloadViewWithFreshEpoch("x", committedEpoch);
       } else if (result.error) {
         this.notifyShell(result.error, "error");
       }
       return result;
+    } finally {
+      this.loginInProgress[target] = false;
     }
-
-    const result = await openXLoginWindow(windowOpts, (cookie, authorization) => {
-      if (this.authGeneration.x !== expectedGen) return false;
-      this.store.setXCredential(cookie, authorization);
-      this.xService.notifyCredentialChanged();
-      return true;
-    });
-    if (result.ok && this.authGeneration.x === expectedGen) {
-      this.modalOpen = false;
-      this.updateViewLayout();
-      this.broadcastSnapshot();
-      this.notifyShell("X 登录成功");
-      await this.resetViewClientState("x");
-    } else if (result.error) {
-      this.notifyShell(result.error, "error");
-    }
-    return result;
   }
 
   private assertShellSender(event: IpcMainInvokeEvent) {
@@ -609,12 +709,16 @@ class TouchFishDesktopApp {
         return { ok: false, error: validation.error };
       }
 
-      // 手动保存立即使进行中的旧网页登录失效，防止竞态覆盖
       this.authGeneration.weread += 1;
       this.closeActiveLoginWindow("weread");
+      const hadXBefore = Boolean(this.store.getXRawCredential());
+      const prevAuthorized = this.viewAuthorized.weread;
+      const nextEpoch = this.revokeViewAuthSynchronously("weread");
       try {
         this.store.setWereadCookie(raw);
       } catch (error) {
+        this.viewAuthEpoch.weread -= 1;
+        this.viewAuthorized.weread = prevAuthorized;
         const msg =
           error instanceof Error && /钥匙串|覆盖/.test(error.message)
             ? error.message
@@ -623,10 +727,11 @@ class TouchFishDesktopApp {
       }
 
       this.wereadService.syncCookie(raw);
+      this.syncRecoveredSiblingService("weread", hadXBefore);
       this.modalOpen = false;
       this.updateViewLayout();
       this.broadcastSnapshot();
-      await this.resetViewClientState("weread");
+      await this.reloadViewWithFreshEpoch("weread", nextEpoch);
       this.notifyShell("微信读书凭据已加密保存");
       return { ok: true };
     });
@@ -645,9 +750,14 @@ class TouchFishDesktopApp {
 
       this.authGeneration.x += 1;
       this.closeActiveLoginWindow("x");
+      const hadWereadBefore = Boolean(this.store.getWereadCookie());
+      const prevAuthorized = this.viewAuthorized.x;
+      const nextEpoch = this.revokeViewAuthSynchronously("x");
       try {
         this.store.setXCredential(cookie, authorization);
       } catch (error) {
+        this.viewAuthEpoch.x -= 1;
+        this.viewAuthorized.x = prevAuthorized;
         const msg =
           error instanceof Error && /钥匙串|覆盖/.test(error.message)
             ? error.message
@@ -656,10 +766,11 @@ class TouchFishDesktopApp {
       }
 
       this.xService.notifyCredentialChanged();
+      this.syncRecoveredSiblingService("x", hadWereadBefore);
       this.modalOpen = false;
       this.updateViewLayout();
       this.broadcastSnapshot();
-      await this.resetViewClientState("x");
+      await this.reloadViewWithFreshEpoch("x", nextEpoch);
       this.notifyShell("X 凭据已加密保存");
       return { ok: true };
     });
@@ -672,6 +783,8 @@ class TouchFishDesktopApp {
 
       this.authGeneration[target] += 1;
       this.closeActiveLoginWindow(target);
+      const prevAuthorized = this.viewAuthorized[target];
+      const nextEpoch = this.revokeViewAuthSynchronously(target);
       try {
         if (target === "weread") {
           this.store.clearWereadCredential();
@@ -679,6 +792,8 @@ class TouchFishDesktopApp {
           this.store.clearXCredential();
         }
       } catch {
+        this.viewAuthEpoch[target] -= 1;
+        this.viewAuthorized[target] = prevAuthorized;
         return {
           ok: false,
           error: "清除账号凭据失败，请确认系统钥匙串可用后重试",
@@ -687,11 +802,11 @@ class TouchFishDesktopApp {
 
       if (target === "weread") {
         this.wereadService.syncCookie("");
-        await this.resetViewClientState("weread");
+        await this.reloadViewWithFreshEpoch("weread", nextEpoch);
         this.notifyShell("已清除微信读书登录状态");
       } else {
         this.xService.notifyCredentialChanged();
-        await this.resetViewClientState("x");
+        await this.reloadViewWithFreshEpoch("x", nextEpoch);
         this.notifyShell("已清除 X 登录状态");
       }
 
@@ -710,9 +825,9 @@ class TouchFishDesktopApp {
       }
       if (!sourceApp) return;
 
-      // 校验文档级来源与命令白名单
+      // 仅允许持有当前有效文档 epoch 的页面调用主进程接口，彻底杜绝旧页面跨号操作
       const frameUrl = event.senderFrame?.url || "";
-      if (!frameUrl.startsWith(`${PROTOCOL_SCHEME}://${sourceApp}/`)) return;
+      if (!this.isFrameAuthorizedForApp(sourceApp, frameUrl)) return;
 
       const allowlist =
         sourceApp === "weread" ? WEREAD_ALLOWED_COMMANDS : X_ALLOWED_COMMANDS;
@@ -821,8 +936,9 @@ class TouchFishDesktopApp {
 
     this.mainWindow.on("closed", () => {
       this.modalOpen = false;
+      this.viewAuthorized.weread = false;
+      this.viewAuthorized.x = false;
       void this.wereadService.dispose();
-      // 显式关闭子视图 WebContents，避免 macOS 关窗保活时后台残留渲染进程
       if (this.wereadView && !this.wereadView.webContents.isDestroyed()) {
         this.wereadView.webContents.close();
       }
@@ -931,14 +1047,13 @@ class TouchFishDesktopApp {
       this.isQuitting = true;
       if (this.wereadService) {
         event.preventDefault();
-        // 等待最后一次阅读时长上报（最多 2 秒避免卡住退出）
         Promise.race([
           this.wereadService.dispose(),
           new Promise<void>(resolve => setTimeout(resolve, 2000)),
         ])
           .catch(() => {})
           .finally(() => {
-            app.exit(0);
+            app.quit();
           });
       }
     });
