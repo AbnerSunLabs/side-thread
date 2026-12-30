@@ -55,6 +55,7 @@ import {
 import {
   isSafeChapterAttrUrl,
   sanitizeChapterCss,
+  sanitizeInlineStyle,
 } from "core-weread/wereadSanitizer";
 import { ThoughtComposer } from "./components/ThoughtComposer";
 import { vscode } from "./utils/vscode";
@@ -205,24 +206,8 @@ function sanitizeRenderedChapterHtml(raw: string): string {
           continue;
         }
         if (name === "style") {
-          const safeStyle = attr.value
-            .replace(/url\s*\([^)]*\)/gi, "none")
-            .replace(/expression\s*\([^)]*\)/gi, "")
-            .replace(/javascript\s*:/gi, "")
-            .split(";")
-            .map(s => s.trim())
-            .filter(Boolean)
-            .filter(d => {
-              const prop = d.split(":")[0]?.trim().toLowerCase() || "";
-              return (
-                prop !== "position" &&
-                prop !== "z-index" &&
-                prop !== "pointer-events" &&
-                prop !== "all" &&
-                prop !== "content"
-              );
-            })
-            .join("; ");
+          // 与主进程共用同一套内联样式清洗口径
+          const safeStyle = sanitizeInlineStyle(attr.value);
           if (safeStyle) el.setAttribute("style", safeStyle);
           else el.removeAttribute("style");
         }

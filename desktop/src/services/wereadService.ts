@@ -300,12 +300,13 @@ export class WereadDesktopService {
         case "WEREAD_GET_CHAPTER": {
           const { bookId, chapterUid } = payload || {};
           const result = await client.execute(web_book_chapter_e, bookId, chapterUid);
+          // 主进程先清洗危险标签与 @ 规则/属性（不提前加容器前缀），由前端最终渲染时统一限定作用域一次
           const sanitizedResult =
             result && typeof result === "object"
               ? {
                   ...result,
                   html: typeof result.html === "string" ? sanitizeChapterHtml(result.html) : "",
-                  style: typeof result.style === "string" ? sanitizeChapterCss(result.style) : "",
+                  style: typeof result.style === "string" ? sanitizeChapterCss(result.style, "") : "",
                 }
               : result;
           this.postIfCurrent(epoch, {

@@ -65,11 +65,20 @@ try {
   fs.renameSync(stagingApp, targetApp);
   movedNewToTarget = true;
 } catch (error) {
-  fs.rmSync(stagingApp, { recursive: true, force: true });
+  // 优先恢复旧应用，再独立清理暂存目录，防止清理失败跳过恢复
   if (movedOldToBackup && !movedNewToTarget && fs.existsSync(backupApp) && !fs.existsSync(targetApp)) {
-    fs.renameSync(backupApp, targetApp);
+    try {
+      fs.renameSync(backupApp, targetApp);
+    } catch {
+      console.error(`[TouchFish] 自动恢复旧应用失败，备份保留在: ${backupApp}`);
+    }
   }
-  console.error("[TouchFish] 安装失败，已保留原有应用");
+  try {
+    fs.rmSync(stagingApp, { recursive: true, force: true });
+  } catch {
+    console.warn(`[TouchFish] 暂存目录清理失败，可手动删除: ${stagingApp}`);
+  }
+  console.error(hadExisting ? "[TouchFish] 安装失败，已保留原有应用" : "[TouchFish] 安装失败");
   throw error;
 }
 

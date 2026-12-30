@@ -69,9 +69,12 @@ function atomicSwapApp(stagingApp, targetApp) {
 
   try {
     if (hadExisting) {
-      // 替换前核验现有产物身份，避免误删非 TouchFish 目录
+      // 替换前严格核验现有产物身份，缺失 Info.plist 或标识不匹配一律拒绝覆盖
       const oldPlist = path.join(targetApp, "Contents", "Info.plist");
-      if (fs.existsSync(oldPlist) && readPlistKey(oldPlist, "CFBundleIdentifier") !== bundleId) {
+      if (!fs.existsSync(oldPlist)) {
+        throw new Error(`目标目录缺少 Info.plist，无法确认身份，已中止覆盖: ${targetApp}`);
+      }
+      if (readPlistKey(oldPlist, "CFBundleIdentifier") !== bundleId) {
         throw new Error(`目标目录不是 TouchFish 应用，已中止覆盖: ${targetApp}`);
       }
       fs.renameSync(targetApp, backupApp);

@@ -100,6 +100,11 @@ function attachNavigationGuards(
       event.preventDefault();
     }
   });
+
+  // 禁止第三方登录页通过 beforeunload 阻断用户关闭登录窗
+  win.webContents.on("will-prevent-unload", (event) => {
+    event.preventDefault();
+  });
 }
 
 /**

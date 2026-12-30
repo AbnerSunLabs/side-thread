@@ -33,7 +33,7 @@ function createTestCipher(available = true): CipherAdapter {
   };
 }
 
-test("DesktopStore encrypts credentials (including percent-encoded X Bearer) with 0600 mode and zero plaintext", () => {
+test("DesktopStore encrypts credentials (including percent-encoded X Bearer), clears persistently, and keeps 0600 mode", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "touchfish-store-"));
   try {
     const cipher = createTestCipher(true);
@@ -41,7 +41,6 @@ test("DesktopStore encrypts credentials (including percent-encoded X Bearer) wit
 
     const wereadSecret = "wr_vid=123456; wr_skey=super_secret_skey_value";
     const xCookie = "auth_token=secret_auth_token; ct0=secret_ct0_token";
-    // 真实 X 网页端 Authorization 含 %3D 百分号编码
     const xAuth = "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8";
 
     store.setWereadCookie(wereadSecret);
@@ -65,15 +64,31 @@ test("DesktopStore encrypts credentials (including percent-encoded X Bearer) wit
       cookie: xCookie,
       authorization: xAuth,
     });
+
+    // 清除 X 凭据应持久化到磁盘且保留微信读书凭据
+    reloaded.clearXCredential();
+    assert.deepEqual(reloaded.getAuthStatus(), { weread: true, x: false });
+    const reloadedAfterClear = new DesktopStore(dir, cipher);
+    assert.deepEqual(reloadedAfterClear.getAuthStatus(), { weread: true, x: false });
+    assert.equal(reloadedAfterClear.getWereadCookie(), wereadSecret);
+    assert.equal(reloadedAfterClear.getXRawCredential(), null);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("DesktopStore blocks zero-byte/corrupt overwrite and never mutates memory before disk write succeeds", () => {
+test("DesktopStore refuses plaintext save when unavailable, blocks zero-byte/corrupt overwrite, and keeps clear/write atomic", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "touchfish-store-safe-"));
   try {
-    // 1. 零字节已存在密文视为损坏，不可当空数据覆盖
+    // 1. 加密不可用时拒绝明文落盘
+    const unavailStore = new DesktopStore(dir, createTestCipher(false));
+    assert.throws(
+      () => unavailStore.setWereadCookie("wr_vid=1; wr_skey=abc"),
+      /钥匙串加密不可用/,
+    );
+    assert.equal(fs.existsSync(path.join(dir, "credentials.enc")), false);
+
+    // 2. 零字节已存在密文视为损坏，不可当空数据覆盖
     fs.writeFileSync(path.join(dir, "credentials.enc"), Buffer.alloc(0));
     const zeroStore = new DesktopStore(dir, createTestCipher(true));
     assert.equal(zeroStore.hasCredentialLoadError(), true);
@@ -83,7 +98,7 @@ test("DesktopStore blocks zero-byte/corrupt overwrite and never mutates memory b
     );
     fs.rmSync(path.join(dir, "credentials.enc"), { force: true });
 
-    // 2. 启动时钥匙串不可用 -> 后续恢复可读但写盘失败 -> 内存不能被重读提前修改
+    // 3. 启动时钥匙串不可用 -> 后续恢复可读但写盘失败 -> 内存不能被重读提前修改
     const baseCipher = createTestCipher(true);
     const seedStore = new DesktopStore(dir, baseCipher);
     seedStore.setWereadCookie("wr_vid=1; wr_skey=existing");
@@ -107,7 +122,6 @@ test("DesktopStore blocks zero-byte/corrupt overwrite and never mutates memory b
       () => store.setXCredential("auth_token=a; ct0=c", "Bearer AAAAAAAAAAAAAAAAAAAA"),
       /write fail/,
     );
-    // 写盘失败时，内存状态保持原样未分叉
     assert.deepEqual(store.getAuthStatus(), { weread: false, x: false });
     assert.equal(store.hasCredentialLoadError(), true);
 
@@ -118,9 +132,18 @@ test("DesktopStore blocks zero-byte/corrupt overwrite and never mutates memory b
     assert.equal(store.getWereadCookie(), "wr_vid=1; wr_skey=existing");
     assert.equal(store.hasCredentialLoadError(), false);
 
-    // 3. 残缺凭据或非法字符校验
+    // 4. 退出清除落盘失败时，内存状态保持一致不分叉
+    failEncrypt = true;
+    assert.throws(() => store.clearWereadCredential(), /write fail/);
+    assert.equal(store.getWereadCookie(), "wr_vid=1; wr_skey=existing");
+    assert.deepEqual(store.getAuthStatus(), { weread: true, x: true });
+
+    // 5. 残缺凭据或非法字符校验且不替换已有有效凭据
+    failEncrypt = false;
     assert.equal(validateWereadCookie("wr_vid=1; wr_skey=a\r\nX: 1").ok, false);
     assert.equal(validateXCredential("ct0=only", "Bearer AAAAAAAAAAAAAAAAAAAA").ok, false);
+    assert.throws(() => store.setWereadCookie("wr_vid=only"), /缺少必要字段/);
+    assert.equal(store.getWereadCookie(), "wr_vid=1; wr_skey=existing");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

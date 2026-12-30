@@ -1,9 +1,9 @@
 /**
  * 微信读书章节 HTML 与 CSS 清洗器（主进程与前端共用）：
- * 1. 先解码 HTML 实体再清洗，防止 &lt;script&gt; 在前端 decodeChapterHtml 后复活；
+ * 1. 先容错解码 HTML 实体再清洗，防止实体编码的脚本在前端 decodeChapterHtml 后复活；
  * 2. 剔除脚本、嵌入式标签、表单、内联事件与危险协议；
- * 3. 限制图片仅允许官方微信读书/腾讯图床域名或常见位图 data URI；
- * 4. 将章节样式严格限定在 `.weread-app .xhtml-content` 作用域内，禁止影响阅读器外围控件。
+ * 3. 限制图片仅允许官方微信读书/腾讯图床与头像域名或常见位图 data URI；
+ * 4. 用花括号深度解析完整剥离 @media/@supports 等条件块，再将普通样式幂等地限定在 `.weread-app .xhtml-content` 内。
  */
 
 const BLOCKED_CONTAINER_TAGS = [
@@ -35,11 +35,12 @@ const BLOCKED_VOID_TAGS = [
   "track",
 ];
 
-const ALLOWED_IMAGE_DOMAINS = [
+export const ALLOWED_WEREAD_IMAGE_DOMAINS = [
   "weread.qq.com",
   "qq.com",
   "qpic.cn",
   "gtimg.cn",
+  "qlogo.cn",
 ];
 
 const NAMED_ENTITIES: Record<string, string> = {
@@ -51,22 +52,55 @@ const NAMED_ENTITIES: Record<string, string> = {
   nbsp: " ",
 };
 
+const BLOCKED_CSS_PROPS = new Set([
+  "position",
+  "z-index",
+  "pointer-events",
+  "all",
+  "content",
+  "behavior",
+  "-moz-binding",
+]);
+
+function stripControlAndWhitespace(input: string): string {
+  let out = "";
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i);
+    if (code <= 0x20 || code === 0x7f) continue;
+    const ch = input[i];
+    if (/\s/.test(ch)) continue;
+    out += ch;
+  }
+  return out;
+}
+
+function safeFromCodePoint(code: number): string {
+  // 按 HTML 规范处理超界、零值与 UTF-16 代理区码点，绝不抛出 RangeError
+  if (
+    !Number.isFinite(code) ||
+    code <= 0 ||
+    code > 0x10ffff ||
+    (code >= 0xd800 && code <= 0xdfff)
+  ) {
+    return "\uFFFD";
+  }
+  return String.fromCodePoint(code);
+}
+
 export function decodeHtmlEntitiesForSanitize(input: string): string {
   if (!input || !input.includes("&")) return input;
   let result = input;
-  // 最多解两层嵌套实体，防双重编码绕过
+  // 最多解两层嵌套实体，大小写不敏感匹配 &lt; / &#...;
   for (let pass = 0; pass < 2; pass += 1) {
-    if (!result.includes("&lt;") && !result.includes("&#")) break;
+    if (!/&(?:#|lt;)/i.test(result)) break;
     const decoded = result.replace(
       /&(?:#x([0-9a-f]+)|#([0-9]+)|([a-z]+));/gi,
       (match, hex?: string, dec?: string, named?: string) => {
         if (hex) {
-          const code = Number.parseInt(hex, 16);
-          return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : "";
+          return safeFromCodePoint(Number.parseInt(hex, 16));
         }
         if (dec) {
-          const code = Number.parseInt(dec, 10);
-          return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : "";
+          return safeFromCodePoint(Number.parseInt(dec, 10));
         }
         if (named) {
           const key = named.toLowerCase();
@@ -81,18 +115,6 @@ export function decodeHtmlEntitiesForSanitize(input: string): string {
   return result;
 }
 
-function stripControlAndWhitespace(input: string): string {
-  let out = "";
-  for (let i = 0; i < input.length; i += 1) {
-    const code = input.charCodeAt(i);
-    if (code <= 0x20 || code === 0x7f) continue;
-    const ch = input[i];
-    if (/\s/.test(ch)) continue;
-    out += ch;
-  }
-  return out;
-}
-
 export function isAllowedWeReadImageUrl(rawUrl: string): boolean {
   const cleaned = stripControlAndWhitespace(rawUrl);
   if (!cleaned) return false;
@@ -103,7 +125,7 @@ export function isAllowedWeReadImageUrl(rawUrl: string): boolean {
     const parsed = new URL(cleaned);
     if (parsed.protocol !== "https:") return false;
     const host = parsed.hostname.toLowerCase();
-    return ALLOWED_IMAGE_DOMAINS.some(
+    return ALLOWED_WEREAD_IMAGE_DOMAINS.some(
       domain => host === domain || host.endsWith(`.${domain}`),
     );
   } catch {
@@ -123,76 +145,46 @@ export function isSafeChapterAttrUrl(raw: string, attrName: string): boolean {
   return false;
 }
 
-export function sanitizeChapterCss(rawCss: string, scopePrefix = ".weread-app .xhtml-content"): string {
-  if (!rawCss) return "";
-  let css = String(rawCss);
+/**
+ * 按花括号深度完整剥离所有 @ 规则（包括带嵌套规则块的 @media / @supports / @keyframes），
+ * 避免条件块内部规则泄漏为无条件全局规则。
+ */
+function stripCssAtRules(css: string): string {
+  let out = "";
+  let i = 0;
+  const len = css.length;
 
-  css = css.replace(/<\/?style[^>]*>/gi, "");
-  css = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  // 移除所有 @ 规则（@import/@font-face/@keyframes/@media 等），防止绕过作用域或外链加载
-  css = css.replace(/@[a-z-]+\b[^{;]*(?:\{[^{}]*\}|;)/gi, "");
-  css = css.replace(/expression\s*\([^)]*\)/gi, "");
-  css = css.replace(/(?:behavior|-moz-binding)\s*:[^;{}]*;?/gi, "");
-  css = css.replace(/javascript\s*:/gi, "");
-  css = css.replace(/url\s*\([^)]*\)/gi, "none");
-
-  // 仅保留简单声明块，并强制将每个选择器限定在正文容器作用域内
-  const scopedRules: string[] = [];
-  const ruleRe = /([^{}@]+)\{([^{}]*)\}/g;
-  let match: RegExpExecArray | null;
-  while ((match = ruleRe.exec(css)) !== null) {
-    const rawSelectors = match[1].trim();
-    const rawDecls = match[2].trim();
-    if (!rawSelectors || !rawDecls) continue;
-
-    // 过滤可覆盖阅读器外围控件的定位/层级/全局重置属性
-    const safeDecls = rawDecls
-      .split(";")
-      .map(part => part.trim())
-      .filter(Boolean)
-      .filter(decl => {
-        const prop = decl.split(":")[0]?.trim().toLowerCase() || "";
-        if (!prop || !/^[a-z-]+$/.test(prop)) return false;
-        if (
-          prop === "position" ||
-          prop === "z-index" ||
-          prop === "pointer-events" ||
-          prop === "all" ||
-          prop === "content" ||
-          prop === "behavior" ||
-          prop === "-moz-binding"
-        ) {
-          return false;
+  while (i < len) {
+    if (css[i] === "@") {
+      // 向前扫描到 ';' 或 '{'
+      while (i < len && css[i] !== ";" && css[i] !== "{") {
+        i += 1;
+      }
+      if (i < len && css[i] === ";") {
+        i += 1;
+        continue;
+      }
+      if (i < len && css[i] === "{") {
+        let depth = 1;
+        i += 1;
+        while (i < len && depth > 0) {
+          if (css[i] === "{") depth += 1;
+          else if (css[i] === "}") depth -= 1;
+          i += 1;
         }
-        return true;
-      })
-      .join("; ");
-
-    if (!safeDecls) continue;
-
-    const scopedSelectors = rawSelectors
-      .split(",")
-      .map(sel => sel.trim())
-      .filter(Boolean)
-      .map(sel => {
-        // html / body / :root 映射到正文根容器，避免污染外层界面
-        if (/^(?:html|body|:root)$/i.test(sel)) {
-          return scopePrefix;
-        }
-        const cleanedSel = sel.replace(/^(?:html|body|:root)\s+/i, "");
-        return `${scopePrefix} ${cleanedSel}`;
-      });
-
-    if (scopedSelectors.length > 0) {
-      scopedRules.push(`${scopedSelectors.join(", ")} { ${safeDecls}; }`);
+        continue;
+      }
+      break;
     }
+    out += css[i];
+    i += 1;
   }
-
-  return scopedRules.join("\n");
+  return out;
 }
 
-function sanitizeInlineStyle(rawStyle: string): string {
-  const cleaned = rawStyle
+export function sanitizeInlineStyle(rawStyle: string): string {
+  if (!rawStyle) return "";
+  const cleaned = String(rawStyle)
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/expression\s*\([^)]*\)/gi, "")
     .replace(/javascript\s*:/gi, "")
@@ -203,24 +195,68 @@ function sanitizeInlineStyle(rawStyle: string): string {
     .map(part => part.trim())
     .filter(Boolean)
     .filter(decl => {
-      const prop = decl.split(":")[0]?.trim().toLowerCase() || "";
+      const colonIdx = decl.indexOf(":");
+      if (colonIdx <= 0) return false;
+      const prop = decl.slice(0, colonIdx).trim().toLowerCase();
       if (!prop || !/^[a-z-]+$/.test(prop)) return false;
-      return (
-        prop !== "position" &&
-        prop !== "z-index" &&
-        prop !== "pointer-events" &&
-        prop !== "all" &&
-        prop !== "content" &&
-        prop !== "behavior" &&
-        prop !== "-moz-binding"
-      );
+      return !BLOCKED_CSS_PROPS.has(prop);
     })
     .join("; ");
 }
 
+export function sanitizeChapterCss(
+  rawCss: string,
+  scopePrefix = ".weread-app .xhtml-content",
+): string {
+  if (!rawCss) return "";
+  let css = String(rawCss);
+
+  css = css.replace(/<\/?style[^>]*>/gi, "");
+  css = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  css = stripCssAtRules(css);
+  css = css.replace(/expression\s*\([^)]*\)/gi, "");
+  css = css.replace(/javascript\s*:/gi, "");
+  css = css.replace(/url\s*\([^)]*\)/gi, "none");
+
+  const normalizedPrefix = scopePrefix.trim();
+  const scopedRules: string[] = [];
+  const ruleRe = /([^{}@]+)\{([^{}]*)\}/g;
+  let match: RegExpExecArray | null;
+  while ((match = ruleRe.exec(css)) !== null) {
+    const rawSelectors = match[1].trim();
+    const rawDecls = match[2].trim();
+    if (!rawSelectors || !rawDecls) continue;
+
+    const safeDecls = sanitizeInlineStyle(rawDecls);
+    if (!safeDecls) continue;
+
+    const scopedSelectors = rawSelectors
+      .split(",")
+      .map(sel => sel.trim())
+      .filter(Boolean)
+      .map(sel => {
+        if (!normalizedPrefix) return sel;
+        // 幂等保护：已包含目标作用域前缀的选择器不再重复叠加
+        if (sel === normalizedPrefix || sel.startsWith(`${normalizedPrefix} `)) {
+          return sel;
+        }
+        if (/^(?:html|body|:root)$/i.test(sel)) {
+          return normalizedPrefix;
+        }
+        const cleanedSel = sel.replace(/^(?:html|body|:root)\s+/i, "");
+        return `${normalizedPrefix} ${cleanedSel}`;
+      });
+
+    if (scopedSelectors.length > 0) {
+      scopedRules.push(`${scopedSelectors.join(", ")} { ${safeDecls}; }`);
+    }
+  }
+
+  return scopedRules.join("\n");
+}
+
 export function sanitizeChapterHtml(rawHtml: string): string {
   if (!rawHtml) return "";
-  // 先解码实体（如 &lt;script&gt;），保证清洗发生在最终 HTML 结构上
   let html = decodeHtmlEntitiesForSanitize(String(rawHtml));
 
   html = html.replace(/<!--[\s\S]*?-->/g, "");

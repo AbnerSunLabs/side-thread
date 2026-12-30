@@ -268,10 +268,11 @@ export class XDesktopService {
 
           if (res.code === 0 && res.data) {
             const candidateUser = res.data.user?.result;
-            // 主分支同样核验 rest_id 与当前登录 userId 一致，避免串号
+            // 主分支必须具备且匹配本人 rest_id，缺失编号一律走降级逻辑
             let finalUser =
               candidateUser?.legacy &&
-              (!candidateUser.rest_id || String(candidateUser.rest_id) === String(userId))
+              candidateUser.rest_id &&
+              String(candidateUser.rest_id) === String(userId)
                 ? candidateUser
                 : null;
             if (!finalUser) {

@@ -58,6 +58,7 @@ test("injectDesktopHtml uses external bootstrap/theme links and per-app strict C
   const xCsp = getWebviewCsp("x");
   assert.match(wereadCsp, /script-src 'self'/);
   assert.match(wereadCsp, /img-src 'self' https:\/\/\*\.weread\.qq\.com/);
+  assert.match(wereadCsp, /https:\/\/\*\.qlogo\.cn/);
   assert.equal(/\bhttps:\s/.test(wereadCsp), false);
   assert.match(wereadCsp, /media-src 'none'/);
   assert.match(wereadCsp, /connect-src 'none'/);

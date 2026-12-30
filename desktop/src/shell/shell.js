@@ -51,12 +51,16 @@
   let noticeTimer = null;
   let pendingAuthApp = null;
 
-  function clearManualInputs() {
-    el.inputWereadCookie.value = "";
-    el.inputXCookie.value = "";
-    el.inputXAuth.value = "";
-    el.formManualWeread.hidden = true;
-    el.formManualX.hidden = true;
+  function clearManualInputs(target) {
+    if (!target || target === "weread") {
+      el.inputWereadCookie.value = "";
+      el.formManualWeread.hidden = true;
+    }
+    if (!target || target === "x") {
+      el.inputXCookie.value = "";
+      el.inputXAuth.value = "";
+      el.formManualX.hidden = true;
+    }
   }
 
   function showNotice(text, level = "info", authApp = null) {
@@ -256,7 +260,7 @@
       showNotice(res.error || "清除登录状态失败", "error");
       return;
     }
-    clearManualInputs();
+    clearManualInputs("weread");
     if (res.snapshot) snapshot = res.snapshot;
     render();
   });
@@ -267,7 +271,7 @@
       showNotice(res.error || "清除登录状态失败", "error");
       return;
     }
-    clearManualInputs();
+    clearManualInputs("x");
     if (res.snapshot) snapshot = res.snapshot;
     render();
   });
