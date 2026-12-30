@@ -8,6 +8,7 @@
   "include": [
     "src/main/protocol.ts",
     "src/main/secretStore.ts",
+    "src/main/systemProxy.ts",
     "src/services/chapterSanitizer.ts",
     "src/services/wereadService.ts",
     "src/services/xService.ts",

@@ -76,6 +76,7 @@ export interface XServiceDeps {
   notify: (text: string, level?: "info" | "error") => void;
   onAuthRequired: (reason?: string) => void;
   downloadImage: (options: { url: string; fileName?: string }) => Promise<void>;
+  beforeRequest?: () => Promise<void>;
   api?: Partial<XApiClient>;
 }
 
@@ -173,6 +174,9 @@ export class XDesktopService {
     }
 
     try {
+      if (this.deps.beforeRequest) {
+        await this.deps.beforeRequest();
+      }
       switch (command) {
         case "GETDATA": {
           let activeTab = "hot";

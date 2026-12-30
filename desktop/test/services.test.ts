@@ -332,8 +332,9 @@ test("XDesktopService validates owner ID (primary missing/mismatch & fallback), 
   assert.equal(staleReply?.payload.ok, 0);
   assert.match(staleReply?.payload.msg || "", /账号已切换/);
 
-  // 4. 正常时间线回包不包含原始 GraphQL data / payload 冗余字段
+  // 4. 正常时间线回包不包含原始 GraphQL data / payload 冗余字段，且调用前触发代理同步钩子
   const cleanReplies: WebviewMessage[] = [];
+  let beforeRequestCount = 0;
   const cleanService = new XDesktopService({
     getRawCredential: () => ({
       cookie: "auth_token=a1; ct0=c1",
@@ -343,6 +344,9 @@ test("XDesktopService validates owner ID (primary missing/mismatch & fallback), 
     notify: () => {},
     onAuthRequired: () => {},
     downloadImage: async () => {},
+    beforeRequest: async () => {
+      beforeRequestCount += 1;
+    },
     api: {
       getHomeTimeline: async () => ({
         code: 0,
@@ -351,6 +355,9 @@ test("XDesktopService validates owner ID (primary missing/mismatch & fallback), 
     },
   });
   await cleanService.handleMessage({ command: "GETDATA", payload: "hot", uuid: "u3" });
+  assert.equal(beforeRequestCount, 1);
+  assert.equal(cleanReplies[0].payload.ok, 1);
   assert.equal("data" in cleanReplies[0].payload, false);
   assert.equal("payload" in cleanReplies[0].payload, false);
+  assert.equal(JSON.stringify(cleanReplies[0].payload).includes("should_not_leak"), false);
 });

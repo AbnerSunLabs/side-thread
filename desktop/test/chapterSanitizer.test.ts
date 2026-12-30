@@ -61,7 +61,7 @@ test("sanitizeChapterCss strips nested @media/@supports blocks, scopes idempoten
   assert.equal(/position\s*:/i.test(cleanOnce), false);
   assert.equal(/z-index\s*:/i.test(cleanOnce), false);
   assert.equal(/pointer-events\s*:/i.test(cleanOnce), false);
-  assert.ok(cleanOnce.includes(".weread-app .xhtml-content .reader-header"));
+  assert.ok(cleanOnce.includes(".weread-app .xhtml-content { color: #333; }"));
   assert.ok(cleanOnce.includes(".weread-app .xhtml-content p { line-height: 1.8;"));
 
   // 幂等性：主进程清洗后前端再次限定作用域，绝不能产生双重 .weread-app .xhtml-content
@@ -71,4 +71,38 @@ test("sanitizeChapterCss strips nested @media/@supports blocks, scopes idempoten
   assert.equal(cleanRendered, cleanOnce);
   assert.equal(cleanTwice, cleanOnce);
   assert.equal(cleanTwice.includes(".weread-app .xhtml-content .weread-app .xhtml-content"), false);
+  // 禁止针对阅读器外围控件类名放行
+  assert.equal(cleanOnce.includes(".reader-header"), false);
+});
+
+test("sanitizeChapterCss blocks sibling escape selectors and handles CSS strings/escapes accurately", () => {
+  const css = `
+    /* 合法字体名中含 @ 以及带转义引号的字符串，不得误删后续规则 */
+    p { font-family: "@PingFang SC", "A\\"B"; color: #222; }
+    h2 { font-size: 1.4em; }
+    /* 条件块字符串内含花括号，不得提前闭合导致泄漏 */
+    @media print {
+      p::after { content: "}"; }
+      p { display: none; color: yellow; }
+    }
+    /* 尝试通过兄弟组合器或 :has 越界影响页脚翻页按钮 */
+    .weread-app .xhtml-content + .reader-footer { display: none; }
+    .weread-app .xhtml-content ~ div { color: red; }
+    .weread-app .xhtml-content:has(p) { background: black; }
+    + .reader-footer { visibility: hidden; }
+    ~ .reader-footer { opacity: 0; }
+    .reader-footer button { color: green; }
+  `;
+
+  const cleaned = sanitizeChapterCss(css);
+  assert.ok(cleaned.includes('font-family: "@PingFang SC"'));
+  assert.ok(cleaned.includes(".weread-app .xhtml-content h2 { font-size: 1.4em; }"));
+  assert.equal(cleaned.includes("display: none"), false);
+  assert.equal(cleaned.includes("color: yellow"), false);
+  assert.equal(cleaned.includes("reader-footer"), false);
+  assert.equal(cleaned.includes(":has("), false);
+  assert.equal(cleaned.includes("visibility: hidden"), false);
+  assert.equal(cleaned.includes("opacity: 0"), false);
+  assert.equal(cleaned.includes("color: red"), false);
+  assert.equal(cleaned.includes("color: green"), false);
 });

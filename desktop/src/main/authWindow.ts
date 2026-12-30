@@ -57,6 +57,15 @@ export function hasRequiredXCookies(cookies: Pick<Cookie, "name" | "value">[]): 
   return hasAuthToken && hasCt0;
 }
 
+function buildStandardChromeUserAgent(rawUa: string): string {
+  // 去掉 Electron/TouchFish 标识，避免 X 与 Google 登录页误判为不安全内嵌浏览器
+  return rawUa
+    .replace(/\s*Electron\/[^\s]+/gi, "")
+    .replace(/\s*TouchFish\/[^\s]+/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 function lockDownLoginSession(loginSession: Electron.Session) {
   // 第三方登录页默认拒绝一切权限申请与文件下载
   loginSession.setPermissionCheckHandler(() => false);
@@ -66,6 +75,10 @@ function lockDownLoginSession(loginSession: Electron.Session) {
   loginSession.on("will-download", (_event, item) => {
     item.cancel();
   });
+  const cleanUa = buildStandardChromeUserAgent(loginSession.getUserAgent());
+  if (cleanUa) {
+    loginSession.setUserAgent(cleanUa);
+  }
 }
 
 function attachNavigationGuards(

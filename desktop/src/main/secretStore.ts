@@ -46,8 +46,65 @@ const CONTROL_CHAR_RE = /[\r\n\0]/;
 // X 官方网页 Bearer 令牌包含百分号编码（如 %3D）
 const BEARER_RE = /^Bearer\s+[A-Za-z0-9._~+/=%-]{16,}$/;
 
+export function normalizeXAuthorization(raw: string): string {
+  const trimmed = raw.trim().replace(/^authorization\s*:\s*/i, "").trim();
+  if (!trimmed) return "";
+  if (/^bearer\s+/i.test(trimmed)) {
+    return `Bearer ${trimmed.replace(/^bearer\s+/i, "").trim()}`;
+  }
+  // 容忍用户直接粘贴纯 Bearer Token（未带 "Bearer " 前缀）
+  if (/^[A-Za-z0-9._~+/=%-]{16,}$/.test(trimmed)) {
+    return `Bearer ${trimmed}`;
+  }
+  return trimmed;
+}
+
+export function normalizeCookieHeader(raw: string): string {
+  return raw.trim().replace(/^cookie\s*:\s*/i, "").trim();
+}
+
+/**
+ * 解析浏览器「Copy as cURL」文本，自动提取 Cookie 与 Authorization 请求头。
+ */
+export function parseCurlForXCredential(
+  curlText: string,
+): { cookie: string; authorization: string } | null {
+  if (!curlText || typeof curlText !== "string") return null;
+  // 合并 Shell 续行符（\ + 换行）
+  const unfolded = curlText.replace(/\\\r?\n/g, " ");
+  let cookie = "";
+  let authorization = "";
+
+  // 支持 -H 'key: val'、-H "key: val"、-b 'cookie'、--cookie 'cookie'
+  const headerRe = /(?:-H|--header)\s+(?:'([^']*)'|"((?:\\.|[^"\\])*)")/gi;
+  let match: RegExpExecArray | null;
+  while ((match = headerRe.exec(unfolded)) !== null) {
+    const rawHeader = (match[1] ?? match[2] ?? "").replace(/\\"/g, '"').trim();
+    const colon = rawHeader.indexOf(":");
+    if (colon <= 0) continue;
+    const key = rawHeader.slice(0, colon).trim().toLowerCase();
+    const val = rawHeader.slice(colon + 1).trim();
+    if (key === "cookie" && val) cookie = val;
+    if (key === "authorization" && val) authorization = val;
+  }
+
+  if (!cookie) {
+    const cookieFlagRe = /(?:-b|--cookie)\s+(?:'([^']*)'|"((?:\\.|[^"\\])*)")/i;
+    const cookieMatch = cookieFlagRe.exec(unfolded);
+    if (cookieMatch) {
+      cookie = (cookieMatch[1] ?? cookieMatch[2] ?? "").replace(/\\"/g, '"').trim();
+    }
+  }
+
+  if (!cookie || !authorization) return null;
+  return {
+    cookie: normalizeCookieHeader(cookie),
+    authorization: normalizeXAuthorization(authorization),
+  };
+}
+
 export function validateWereadCookie(cookie: string): { ok: boolean; error?: string } {
-  const trimmed = cookie.trim();
+  const trimmed = normalizeCookieHeader(cookie);
   if (!trimmed || CONTROL_CHAR_RE.test(trimmed)) {
     return { ok: false, error: "微信读书 Cookie 格式无效，不能包含换行或非法字符" };
   }
@@ -63,13 +120,13 @@ export function validateXCredential(
   cookie: string,
   authorization: string,
 ): { ok: boolean; error?: string } {
-  const trimmedCookie = cookie.trim();
-  const trimmedAuth = authorization.trim();
+  const trimmedCookie = normalizeCookieHeader(cookie);
+  const trimmedAuth = normalizeXAuthorization(authorization);
   if (!trimmedCookie || CONTROL_CHAR_RE.test(trimmedCookie)) {
     return { ok: false, error: "X Cookie 格式无效，不能包含换行或非法字符" };
   }
   if (!trimmedAuth || CONTROL_CHAR_RE.test(trimmedAuth) || !BEARER_RE.test(trimmedAuth)) {
-    return { ok: false, error: "X Authorization 格式无效（需以 Bearer 开头）" };
+    return { ok: false, error: "X Authorization 格式无效（需为 Bearer 令牌）" };
   }
   const hasAuthToken = /(?:^|;\s*)auth_token=[^;\s]+/.test(trimmedCookie);
   const hasCt0 = /(?:^|;\s*)ct0=[^;\s]+/.test(trimmedCookie);
@@ -324,13 +381,13 @@ export class DesktopStore {
   }
 
   public setWereadCookie(cookie: string) {
-    const check = validateWereadCookie(cookie);
+    const normalized = normalizeCookieHeader(cookie);
+    const check = validateWereadCookie(normalized);
     if (!check.ok) {
       throw new Error(check.error || "微信读书凭据无效");
     }
-    const trimmed = cookie.trim();
     this.commitCredentials((draft) => {
-      draft.wereadCookie = trimmed;
+      draft.wereadCookie = normalized;
     });
   }
 
@@ -349,15 +406,15 @@ export class DesktopStore {
   }
 
   public setXCredential(cookie: string, authorization: string) {
-    const check = validateXCredential(cookie, authorization);
+    const normalizedCookie = normalizeCookieHeader(cookie);
+    const normalizedAuth = normalizeXAuthorization(authorization);
+    const check = validateXCredential(normalizedCookie, normalizedAuth);
     if (!check.ok) {
       throw new Error(check.error || "X 凭据无效");
     }
-    const trimmedCookie = cookie.trim();
-    const trimmedAuth = authorization.trim();
     this.commitCredentials((draft) => {
-      draft.xCookie = trimmedCookie;
-      draft.xAuthorization = trimmedAuth;
+      draft.xCookie = normalizedCookie;
+      draft.xAuthorization = normalizedAuth;
     });
   }
 

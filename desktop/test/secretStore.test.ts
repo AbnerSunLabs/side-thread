@@ -6,6 +6,9 @@ import * as path from "path";
 import * as crypto from "crypto";
 import {
   DesktopStore,
+  normalizeCookieHeader,
+  normalizeXAuthorization,
+  parseCurlForXCredential,
   validateWereadCookie,
   validateXCredential,
   type CipherAdapter,
@@ -169,4 +172,32 @@ test("DesktopStore clamps preferences and recovers from corrupt JSON", () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("parseCurlForXCredential and normalization helpers handle cURL and raw headers", () => {
+  const curl = `curl 'https://x.com/i/api/graphql/abc/HomeTimeline' \\
+    -H 'authorization: Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8' \\
+    -b 'auth_token=tok123; ct0=csrf456; twid=u%3D999'`;
+
+  const parsed = parseCurlForXCredential(curl);
+  assert.deepEqual(parsed, {
+    cookie: "auth_token=tok123; ct0=csrf456; twid=u%3D999",
+    authorization:
+      "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8",
+  });
+  assert.equal(validateXCredential(parsed!.cookie, parsed!.authorization).ok, true);
+
+  // 支持不带 "Bearer " 前缀的纯令牌和带 "Cookie:" 前缀的 Cookie
+  assert.equal(
+    normalizeXAuthorization("AAAAAAAAAAAAAAAAAAAA%3D1234"),
+    "Bearer AAAAAAAAAAAAAAAAAAAA%3D1234",
+  );
+  assert.equal(
+    normalizeCookieHeader("Cookie: auth_token=a; ct0=c"),
+    "auth_token=a; ct0=c",
+  );
+  assert.equal(
+    validateXCredential("Cookie: auth_token=a; ct0=c", "AAAAAAAAAAAAAAAAAAAA%3D1234").ok,
+    true,
+  );
 });

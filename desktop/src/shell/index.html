@@ -192,18 +192,18 @@
                   <button type="button" class="btn btn-danger-ghost" id="btnLogoutX" hidden>退出登录</button>
                 </div>
                 <form class="manual-form" id="formManualX" hidden>
-                  <label class="field-label" for="inputXCookie">X Cookie（需包含 ct0）</label>
+                  <label class="field-label" for="inputXCookie">X Cookie（或直接粘贴浏览器「复制为 cURL」）</label>
                   <textarea
                     id="inputXCookie"
                     rows="3"
-                    placeholder="粘贴 X 的 Cookie 字符串…"
+                    placeholder="粘贴包含 auth_token 与 ct0 的 Cookie，或直接粘贴浏览器复制的 cURL 命令…"
                   ></textarea>
-                  <label class="field-label" for="inputXAuth">X Authorization</label>
+                  <label class="field-label" for="inputXAuth">X Authorization（粘贴 cURL 时可留空）</label>
                   <input
                     id="inputXAuth"
                     type="password"
                     autocomplete="off"
-                    placeholder="Bearer AAAA..."
+                    placeholder="Bearer AAAA...（可不带 Bearer 前缀）"
                   />
                   <div class="manual-actions">
                     <button type="submit" class="btn btn-primary btn-sm">保存凭据</button>

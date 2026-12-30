@@ -1337,10 +1337,12 @@ const App: React.FC = () => {
                   <div className="chapter-header">
                     {catalog[currentChapterIdx]?.title}
                   </div>
-                  <div
-                    className="xhtml-content"
-                    dangerouslySetInnerHTML={{ __html: cleanedHtml }}
-                  />
+                  <div className="xhtml-content-sandbox">
+                    <div
+                      className="xhtml-content"
+                      dangerouslySetInnerHTML={{ __html: cleanedHtml }}
+                    />
+                  </div>
                   <div className="reader-footer">
                     <Button
                       disabled={currentChapterIdx <= 0}

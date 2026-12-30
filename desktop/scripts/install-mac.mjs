@@ -66,9 +66,11 @@ try {
   movedNewToTarget = true;
 } catch (error) {
   // 优先恢复旧应用，再独立清理暂存目录，防止清理失败跳过恢复
+  let restoredOriginal = false;
   if (movedOldToBackup && !movedNewToTarget && fs.existsSync(backupApp) && !fs.existsSync(targetApp)) {
     try {
       fs.renameSync(backupApp, targetApp);
+      restoredOriginal = true;
     } catch {
       console.error(`[TouchFish] 自动恢复旧应用失败，备份保留在: ${backupApp}`);
     }
@@ -78,7 +80,13 @@ try {
   } catch {
     console.warn(`[TouchFish] 暂存目录清理失败，可手动删除: ${stagingApp}`);
   }
-  console.error(hadExisting ? "[TouchFish] 安装失败，已保留原有应用" : "[TouchFish] 安装失败");
+  if (hadExisting && (!movedOldToBackup || restoredOriginal)) {
+    console.error("[TouchFish] 安装失败，已保留原有应用");
+  } else if (hadExisting && movedOldToBackup) {
+    console.error(`[TouchFish] 安装失败且旧应用未恢复，备份位于: ${backupApp}`);
+  } else {
+    console.error("[TouchFish] 安装失败");
+  }
   throw error;
 }
 
