@@ -17,8 +17,15 @@ function runExec(cmd, args) {
   execFileSync(cmd, args, { stdio: "inherit" });
 }
 
+function readPlistKey(plistPath, key) {
+  return execFileSync("/usr/bin/plutil", ["-extract", key, "raw", "-o", "-", plistPath], {
+    encoding: "utf-8",
+  }).trim();
+}
+
 function createIcnsFromPng(pngPath, outIcnsPath) {
-  const iconsetDir = path.join(releaseDir, `${appName}.iconset`);
+  // macOS iconutil 要求输入目录名必须以 .iconset 结尾
+  const iconsetDir = path.join(releaseDir, `.${appName}-staging.iconset`);
   fs.rmSync(iconsetDir, { recursive: true, force: true });
   fs.mkdirSync(iconsetDir, { recursive: true });
 
@@ -54,6 +61,25 @@ function setPlistKey(plistPath, key, value) {
   runExec("/usr/bin/plutil", ["-replace", key, "-string", value, plistPath]);
 }
 
+function atomicSwapApp(stagingApp, targetApp) {
+  const backupApp = `${targetApp}.backup-${Date.now()}`;
+  const hadExisting = fs.existsSync(targetApp);
+  try {
+    if (hadExisting) {
+      fs.renameSync(targetApp, backupApp);
+    }
+    fs.renameSync(stagingApp, targetApp);
+    if (hadExisting) {
+      fs.rmSync(backupApp, { recursive: true, force: true });
+    }
+  } catch (error) {
+    if (hadExisting && fs.existsSync(backupApp) && !fs.existsSync(targetApp)) {
+      fs.renameSync(backupApp, targetApp);
+    }
+    throw error;
+  }
+}
+
 function main() {
   if (process.platform !== "darwin") {
     throw new Error("当前打包脚本仅支持 macOS");
@@ -65,7 +91,6 @@ function main() {
   }
 
   const electronBinary = require("electron");
-  // electronBinary 形如 .../Electron.app/Contents/MacOS/Electron
   const electronAppPath = path.resolve(electronBinary, "../../..");
   if (!fs.existsSync(electronAppPath) || !electronAppPath.endsWith(".app")) {
     throw new Error(`未找到 Electron.app：${electronAppPath}`);
@@ -73,60 +98,82 @@ function main() {
 
   fs.mkdirSync(releaseDir, { recursive: true });
   const targetApp = path.join(releaseDir, `${appName}.app`);
-  fs.rmSync(targetApp, { recursive: true, force: true });
+  const stagingApp = path.join(releaseDir, `.${appName}-staging.app`);
+  fs.rmSync(stagingApp, { recursive: true, force: true });
 
-  // 保留软链与框架结构复制 Electron.app
-  runExec("/usr/bin/ditto", [electronAppPath, targetApp]);
+  try {
+    // 先在暂存目录构建完整 .app，校验通过后再原子替换旧产物
+    runExec("/usr/bin/ditto", [electronAppPath, stagingApp]);
 
-  const contentsDir = path.join(targetApp, "Contents");
-  const resourcesDir = path.join(contentsDir, "Resources");
-  const macosDir = path.join(contentsDir, "MacOS");
-  const plistPath = path.join(contentsDir, "Info.plist");
+    const contentsDir = path.join(stagingApp, "Contents");
+    const resourcesDir = path.join(contentsDir, "Resources");
+    const macosDir = path.join(contentsDir, "MacOS");
+    const plistPath = path.join(contentsDir, "Info.plist");
 
-  // 重命名主可执行文件为 TouchFish
-  const oldExec = path.join(macosDir, "Electron");
-  const newExec = path.join(macosDir, appName);
-  if (fs.existsSync(oldExec)) {
-    fs.renameSync(oldExec, newExec);
+    const oldExec = path.join(macosDir, "Electron");
+    const newExec = path.join(macosDir, appName);
+    if (fs.existsSync(oldExec)) {
+      fs.renameSync(oldExec, newExec);
+    }
+
+    const logoPng = path.join(repoRoot, "logo.png");
+    if (fs.existsSync(logoPng)) {
+      createIcnsFromPng(logoPng, path.join(resourcesDir, `${appName}.icns`));
+      setPlistKey(plistPath, "CFBundleIconFile", `${appName}.icns`);
+    }
+
+    setPlistKey(plistPath, "CFBundleName", appName);
+    setPlistKey(plistPath, "CFBundleDisplayName", appName);
+    setPlistKey(plistPath, "CFBundleExecutable", appName);
+    setPlistKey(plistPath, "CFBundleIdentifier", bundleId);
+    setPlistKey(plistPath, "CFBundleShortVersionString", pkg.version);
+    setPlistKey(plistPath, "CFBundleVersion", pkg.version);
+
+    fs.rmSync(path.join(resourcesDir, "default_app.asar"), { force: true });
+    const appDir = path.join(resourcesDir, "app");
+    fs.rmSync(appDir, { recursive: true, force: true });
+    fs.mkdirSync(appDir, { recursive: true });
+
+    const runtimePkg = {
+      name: "touchfish",
+      productName: appName,
+      version: pkg.version,
+      main: "dist/main.js",
+    };
+    fs.writeFileSync(
+      path.join(appDir, "package.json"),
+      JSON.stringify(runtimePkg, null, 2),
+    );
+    runExec("/usr/bin/ditto", [distDir, path.join(appDir, "dist")]);
+
+    // 校验框架运行时版本与 package.json 一致
+    const fwPlist = path.join(
+      contentsDir,
+      "Frameworks/Electron Framework.framework/Resources/Info.plist",
+    );
+    const bundledElectronVersion = readPlistKey(fwPlist, "CFBundleVersion");
+    const expectedElectronVersion = String(pkg.devDependencies?.electron || "").replace(/^[^\d]*/, "");
+    if (expectedElectronVersion && bundledElectronVersion !== expectedElectronVersion) {
+      throw new Error(
+        `Electron 运行时版本不一致：期望 ${expectedElectronVersion}，实际 ${bundledElectronVersion}`,
+      );
+    }
+
+    runExec("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", stagingApp]);
+    runExec("/usr/bin/codesign", ["--verify", "--deep", "--strict", stagingApp]);
+
+    if (readPlistKey(plistPath, "CFBundleIdentifier") !== bundleId) {
+      throw new Error("打包产物 BundleIdentifier 校验失败");
+    }
+
+    atomicSwapApp(stagingApp, targetApp);
+    console.log(
+      `[TouchFish] macOS 应用已打包完成: ${targetApp} (Electron ${bundledElectronVersion})`,
+    );
+  } catch (error) {
+    fs.rmSync(stagingApp, { recursive: true, force: true });
+    throw error;
   }
-
-  // 生成应用图标
-  const logoPng = path.join(repoRoot, "logo.png");
-  if (fs.existsSync(logoPng)) {
-    createIcnsFromPng(logoPng, path.join(resourcesDir, `${appName}.icns`));
-    setPlistKey(plistPath, "CFBundleIconFile", `${appName}.icns`);
-  }
-
-  // 更新应用元信息
-  setPlistKey(plistPath, "CFBundleName", appName);
-  setPlistKey(plistPath, "CFBundleDisplayName", appName);
-  setPlistKey(plistPath, "CFBundleExecutable", appName);
-  setPlistKey(plistPath, "CFBundleIdentifier", bundleId);
-  setPlistKey(plistPath, "CFBundleShortVersionString", pkg.version);
-  setPlistKey(plistPath, "CFBundleVersion", pkg.version);
-
-  // 移除默认的 Electron 示例包，写入 TouchFish 应用资源
-  fs.rmSync(path.join(resourcesDir, "default_app.asar"), { force: true });
-  const appDir = path.join(resourcesDir, "app");
-  fs.rmSync(appDir, { recursive: true, force: true });
-  fs.mkdirSync(appDir, { recursive: true });
-
-  const runtimePkg = {
-    name: "touchfish",
-    productName: appName,
-    version: pkg.version,
-    main: "dist/main.js",
-  };
-  fs.writeFileSync(
-    path.join(appDir, "package.json"),
-    JSON.stringify(runtimePkg, null, 2),
-  );
-  runExec("/usr/bin/ditto", [distDir, path.join(appDir, "dist")]);
-
-  // 本地 ad-hoc 签名，避免重命名可执行文件后 Gatekeeper/macOS 拒绝启动
-  runExec("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", targetApp]);
-
-  console.log(`[TouchFish] macOS 应用已打包完成: ${targetApp}`);
 }
 
 main();

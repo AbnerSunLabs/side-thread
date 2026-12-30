@@ -69,3 +69,4 @@ x/temp/**
 eslint.config.mjs
 pnpm-workspace.yaml
 preview/**
+desktop/**

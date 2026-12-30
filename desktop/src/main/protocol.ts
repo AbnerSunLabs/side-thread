@@ -2,6 +2,29 @@ import * as fs from "fs";
 import * as path from "path";
 import type { DesktopTheme } from "./secretStore";
 
+export const BOOTSTRAP_SCRIPT_PATH = "/__touchfish_bootstrap.js";
+export const THEME_STYLE_PATH = "/__touchfish_theme.css";
+
+/**
+ * 严格的内容安全策略：
+ * - script-src 'self' 禁止任何内联脚本与 eval，彻底阻断章节正文里的脚本执行
+ * - connect-src 'none' 禁止页面直接向外发请求（全部网络请求必须经主进程白名单服务）
+ * - frame-src / object-src / base-uri / form-action 全部禁止
+ */
+export const WEBVIEW_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' https: data: blob:",
+  "media-src 'self' https: blob:",
+  "font-src 'self' data:",
+  "connect-src 'none'",
+  "frame-src 'none'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ");
+
 const MIME_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
@@ -43,7 +66,6 @@ export function resolveStaticAssetPath(rootDir: string, rawPath: string): string
   const trimmed = decoded.replace(/^\/+/, "");
   const relative = trimmed === "" ? "index.html" : trimmed;
 
-  // 拒绝任意 .. 路径段，避免绕过目录边界
   const segments = relative.split("/");
   if (segments.some(seg => seg === "..")) {
     return null;
@@ -78,20 +100,12 @@ function safeJsonForScript(value: unknown): string {
   return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
 }
 
-export function injectDesktopHtml(
-  html: string,
-  options: {
-    showImg: boolean;
-    fontSize: number;
-    theme: DesktopTheme;
-    themeCss: string;
-  },
-): string {
-  const themeKind = options.theme === "light" ? "vscode-light" : "vscode-dark";
-  const bootstrap = [
-    `<meta name="referrer" content="no-referrer" />`,
-    `<style id="touchfish-theme-vars">${options.themeCss}</style>`,
-    `<script>`,
+export function buildBootstrapScript(options: {
+  showImg: boolean;
+  fontSize: number;
+  theme: DesktopTheme;
+}): string {
+  return [
     `window.showImg = ${safeJsonForScript(options.showImg)};`,
     `window.fontSize = ${safeJsonForScript(options.fontSize)};`,
     `window.__touchfishTheme = ${safeJsonForScript(options.theme)};`,
@@ -109,20 +123,35 @@ export function injectDesktopHtml(
     `    apply(window.__touchfishTheme);`,
     `  }`,
     `  window.addEventListener("message", function(ev){`,
-    `    if (ev && ev.data && ev.data.command === "TOUCHFISH_SET_THEME") {`,
+    `    if (ev.origin !== window.location.origin) return;`,
+    `    if (ev.data && ev.data.command === "TOUCHFISH_SET_THEME") {`,
     `      window.__touchfishTheme = ev.data.payload === "light" ? "light" : "dark";`,
     `      apply(window.__touchfishTheme);`,
     `    }`,
     `  });`,
     `})();`,
-    `</script>`,
+  ].join("\n");
+}
+
+export function injectDesktopHtml(
+  html: string,
+  options: {
+    theme: DesktopTheme;
+  },
+): string {
+  const themeKind = options.theme === "light" ? "vscode-light" : "vscode-dark";
+  // 使用外链脚本与样式表，确保 CSP 可严格执行 script-src 'self'
+  const headInject = [
+    `<meta name="referrer" content="no-referrer" />`,
+    `<link rel="stylesheet" href="${THEME_STYLE_PATH}" />`,
+    `<script src="${BOOTSTRAP_SCRIPT_PATH}"></script>`,
   ].join("\n");
 
   let result = html;
   if (result.includes("</head>")) {
-    result = result.replace("</head>", `${bootstrap}\n</head>`);
+    result = result.replace("</head>", `${headInject}\n</head>`);
   } else {
-    result = `${bootstrap}\n${result}`;
+    result = `${headInject}\n${result}`;
   }
 
   result = result.replace(

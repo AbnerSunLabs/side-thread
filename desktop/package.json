@@ -14,12 +14,12 @@
     "install:mac": "pnpm package:mac && node scripts/install-mac.mjs"
   },
   "dependencies": {
-    "axios": "1.10.0",
+    "axios": "1.23.0",
     "x-client-transaction-id": "^0.2.3"
   },
   "devDependencies": {
     "@types/node": "^24.0.13",
-    "electron": "43.1.0",
+    "electron": "43.10.1",
     "esbuild": "^0.25.0",
     "typescript": "5.8.3"
   }

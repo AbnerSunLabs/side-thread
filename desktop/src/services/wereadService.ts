@@ -1,4 +1,7 @@
-import { WeReadClient } from "../../../src/api/weread/client";
+import {
+  WeReadClient,
+  WeReadSessionAbortedError,
+} from "../../../src/api/weread/client";
 import { web_shelf_sync } from "../../../src/api/weread/api/shelf";
 import {
   web_book_chapter_e,
@@ -34,6 +37,7 @@ import {
   parseHotThoughts,
   parseThoughtRequestId,
 } from "../../../src/core/wereadThoughts";
+import { sanitizeChapterCss, sanitizeChapterHtml } from "./chapterSanitizer";
 
 export interface WebviewMessage {
   command?: string;
@@ -47,7 +51,11 @@ export interface WereadServiceDeps {
   postMessage: (message: WebviewMessage) => void;
   notify: (text: string, level?: "info" | "error") => void;
   onAuthRequired: (reason?: string) => void;
-  client?: WeReadClient;
+  clientFactory?: (options: {
+    cookie: string;
+    onCookieUpdate: (newCookie: string) => void | Promise<void>;
+    isAborted: () => boolean;
+  }) => WeReadClient;
 }
 
 function parseChapterIdx(value: unknown): number | undefined {
@@ -63,38 +71,47 @@ function parseChapterIdx(value: unknown): number | undefined {
 
 export function sanitizeErrorMessage(error: unknown, fallback = "请求失败"): string {
   const raw = error instanceof Error ? error.message : String(error || fallback);
-  // 防止报错信息里意外混入 Cookie 或 Token
   return raw
     .replace(/(wr_skey|wr_rt|auth_token|ct0|authorization)=[^;\s]+/gi, "$1=***")
-    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer ***");
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer ***")
+    .replace(/\/(?:Users|home|private|var|tmp)\/[^\s'"]+/g, "<local-path>");
+}
+
+function safeLogSummary(data: unknown): string {
+  if (data === undefined || data === null) return "";
+  if (data instanceof Error) return sanitizeErrorMessage(data);
+  if (typeof data !== "object") return sanitizeErrorMessage(data);
+  // 仅输出安全的数值或短标识诊断字段，避免打印上游原文或循环引用
+  const record = data as Record<string, unknown>;
+  const allowedKeys = ["chapterUid", "chapterIdx", "rt", "reportedSeconds", "errCode"];
+  const picked: string[] = [];
+  for (const key of allowedKeys) {
+    const val = record[key];
+    if (typeof val === "number" || typeof val === "boolean") {
+      picked.push(`${key}=${String(val)}`);
+    } else if (typeof val === "string" && val.length <= 40) {
+      picked.push(`${key}=${sanitizeErrorMessage(val)}`);
+    }
+  }
+  return picked.join(" ");
 }
 
 export class WereadDesktopService {
-  private readonly client: WeReadClient;
+  private client: WeReadClient;
   private readonly readReporter: WereadReadReporter;
   private sessionEpoch = 0;
+  private visible = false;
 
   private readonly log: WereadLogFn = (level, message, data) => {
-    const safeDetail =
-      data instanceof Error
-        ? sanitizeErrorMessage(data)
-        : data !== undefined && typeof data === "object"
-          ? JSON.stringify(data)
-          : data !== undefined
-            ? sanitizeErrorMessage(data)
-            : "";
-    const line = safeDetail ? `[Weread] ${message} ${safeDetail}` : `[Weread] ${message}`;
+    const detail = safeLogSummary(data);
+    const line = detail ? `[Weread] ${message} (${detail})` : `[Weread] ${message}`;
     if (level === "error") console.error(line);
     else if (level === "warn") console.warn(line);
     else console.info(line);
   };
 
   constructor(private readonly deps: WereadServiceDeps) {
-    this.client =
-      deps.client ??
-      new WeReadClient({ cookie: deps.getCookie() }, async (newCookie) => {
-        await deps.setCookie(newCookie);
-      });
+    this.client = this.createClientForEpoch(this.sessionEpoch, deps.getCookie());
 
     this.readReporter = new WereadReadReporter({
       log: this.log,
@@ -135,13 +152,27 @@ export class WereadDesktopService {
     });
   }
 
+  private createClientForEpoch(epoch: number, cookie: string): WeReadClient {
+    const isAborted = () => epoch !== this.sessionEpoch;
+    const onCookieUpdate = async (newCookie: string) => {
+      if (isAborted()) return;
+      await this.deps.setCookie(newCookie);
+    };
+    if (this.deps.clientFactory) {
+      return this.deps.clientFactory({ cookie, onCookieUpdate, isAborted });
+    }
+    return new WeReadClient({ cookie }, onCookieUpdate, undefined, isAborted);
+  }
+
   public syncCookie(cookie: string) {
     this.sessionEpoch += 1;
     void this.readReporter.stop();
-    this.client.setCookie(cookie);
+    // 每次切号或退出都创建新客户端，旧客户端的 isAborted 立即为 true，绝不会用新账号重试或回写
+    this.client = this.createClientForEpoch(this.sessionEpoch, cookie);
   }
 
   public setVisible(visible: boolean) {
+    this.visible = visible;
     if (visible) {
       this.readReporter.resume();
     } else {
@@ -149,7 +180,12 @@ export class WereadDesktopService {
     }
   }
 
+  public async stopSession() {
+    await this.readReporter.stop();
+  }
+
   public async dispose() {
+    this.visible = false;
     await this.readReporter.stop();
   }
 
@@ -161,11 +197,18 @@ export class WereadDesktopService {
   public async handleMessage(message: WebviewMessage) {
     const { command = "", payload } = message;
     const epoch = this.sessionEpoch;
+    const client = this.client;
     const cookie = this.deps.getCookie();
-    this.client.setCookie(cookie);
 
-    if (!cookie && command.startsWith("WEREAD_") && command !== "WEREAD_OPEN_BOOK" && !command.startsWith("WEREAD_READ_")) {
-      this.deps.onAuthRequired("请先登录微信读书账号");
+    if (
+      !cookie &&
+      command.startsWith("WEREAD_") &&
+      command !== "WEREAD_OPEN_BOOK" &&
+      !command.startsWith("WEREAD_READ_")
+    ) {
+      if (epoch === this.sessionEpoch) {
+        this.deps.onAuthRequired("请先登录微信读书账号");
+      }
       this.postIfCurrent(epoch, {
         command: "WEREAD_ERROR",
         payload: {
@@ -180,7 +223,7 @@ export class WereadDesktopService {
     try {
       switch (command) {
         case "WEREAD_GET_SHELF": {
-          const result = await this.client.execute(web_shelf_sync, {});
+          const result = await client.execute(web_shelf_sync, {});
           this.postIfCurrent(epoch, {
             command: "WEREAD_SHELF_DATA",
             payload: result,
@@ -189,7 +232,7 @@ export class WereadDesktopService {
         }
 
         case "WEREAD_OPEN_BOOK": {
-          if (payload?.title) {
+          if (payload?.title && epoch === this.sessionEpoch) {
             this.deps.notify(`正在打开：${String(payload.title)}`);
           }
           break;
@@ -197,17 +240,26 @@ export class WereadDesktopService {
 
         case "WEREAD_GET_CHAPTER": {
           const { bookId, chapterUid } = payload || {};
-          const result = await this.client.execute(web_book_chapter_e, bookId, chapterUid);
+          const result = await client.execute(web_book_chapter_e, bookId, chapterUid);
+          // 清洗外部章节正文与样式，阻断脚本与活动内容进入带写权限的视图
+          const sanitizedResult =
+            result && typeof result === "object"
+              ? {
+                  ...result,
+                  html: typeof result.html === "string" ? sanitizeChapterHtml(result.html) : "",
+                  style: typeof result.style === "string" ? sanitizeChapterCss(result.style) : "",
+                }
+              : result;
           this.postIfCurrent(epoch, {
             command: "WEREAD_CHAPTER_DATA",
-            payload: { ...result, bookId, chapterUid },
+            payload: { ...sanitizedResult, bookId, chapterUid },
           });
           break;
         }
 
         case "WEREAD_GET_CATALOG": {
           const { bookId } = payload || {};
-          const result = await this.client.execute(web_book_chapterInfos, [bookId]);
+          const result = await client.execute(web_book_chapterInfos, [bookId]);
           this.postIfCurrent(epoch, {
             command: "WEREAD_CATALOG_DATA",
             payload: result,
@@ -217,7 +269,7 @@ export class WereadDesktopService {
 
         case "WEREAD_GET_PROGRESS": {
           const { bookId } = payload || {};
-          const result = await this.client.execute(web_book_getProgress, bookId);
+          const result = await client.execute(web_book_getProgress, bookId);
           this.postIfCurrent(epoch, {
             command: "WEREAD_PROGRESS_DATA",
             payload: result,
@@ -228,19 +280,19 @@ export class WereadDesktopService {
         case "WEREAD_GET_UNDERLINES": {
           const { bookId, chapterUid } = payload || {};
           const [result, ownBookmarks, ownThoughts] = await Promise.all([
-            this.client.execute(web_book_underlines, bookId, chapterUid),
-            this.client
+            client.execute(web_book_underlines, bookId, chapterUid),
+            client
               .execute(web_book_bookmarklist, bookId)
               .then(bookmarks => ownBookmarkMarksForChapter(bookmarks, chapterUid))
-              .catch(error => {
-                this.log("warn", "拉取我的划线失败，仅展示热门划线", error);
+              .catch(() => {
+                this.log("warn", "拉取我的划线失败，仅展示热门划线");
                 return [];
               }),
-            this.client
+            client
               .execute(web_review_list_mine_notes, bookId)
               .then(reviews => ownThoughtRangesForChapter(reviews, chapterUid))
-              .catch(error => {
-                this.log("warn", "拉取我的想法失败，划线可能不全", error);
+              .catch(() => {
+                this.log("warn", "拉取我的想法失败，划线可能不全");
                 return [] as string[];
               }),
           ]);
@@ -261,9 +313,9 @@ export class WereadDesktopService {
           const { bookId, chapterUid, range, ranges } = payload || {};
           const reviewRanges = Array.isArray(ranges) && ranges.length > 0 ? ranges : range;
           const [result, mine] = await Promise.all([
-            this.client.execute(web_book_readReviews, bookId, chapterUid, reviewRanges),
-            this.client.execute(web_review_list_mine_notes, bookId).catch(error => {
-              this.log("warn", "拉取我的想法失败，仅展示热门想法", error);
+            client.execute(web_book_readReviews, bookId, chapterUid, reviewRanges),
+            client.execute(web_review_list_mine_notes, bookId).catch(() => {
+              this.log("warn", "拉取我的想法失败，仅展示热门想法");
               return null;
             }),
           ]);
@@ -279,7 +331,7 @@ export class WereadDesktopService {
 
         case "WEREAD_LIKE_THOUGHT": {
           const { reviewId, isLike } = assertLikeThoughtPayload(payload);
-          await this.client.execute(web_review_like, reviewId, isLike);
+          await client.execute(web_review_like, reviewId, isLike);
           this.postIfCurrent(epoch, {
             command: "WEREAD_LIKE_THOUGHT_RESULT",
             payload: { reviewId, isLike },
@@ -290,7 +342,7 @@ export class WereadDesktopService {
         case "WEREAD_ADD_THOUGHT": {
           const input = assertAddThoughtPayload(payload);
           const requestId = parseThoughtRequestId(payload);
-          const result = await this.client.execute(web_review_add_thought, input);
+          const result = await client.execute(web_review_add_thought, input);
           this.postIfCurrent(epoch, {
             command: "WEREAD_ADD_THOUGHT_RESULT",
             payload:
@@ -304,7 +356,7 @@ export class WereadDesktopService {
         case "WEREAD_ADD_UNDERLINE": {
           const input = assertAddUnderlinePayload(payload);
           const requestId = parseThoughtRequestId(payload);
-          const result = await this.client.execute(web_book_addBookmark, input);
+          const result = await client.execute(web_book_addBookmark, input);
           this.postIfCurrent(epoch, {
             command: "WEREAD_ADD_UNDERLINE_RESULT",
             payload:
@@ -318,7 +370,7 @@ export class WereadDesktopService {
         case "WEREAD_REMOVE_UNDERLINE": {
           const { bookmarkId } = assertRemoveUnderlinePayload(payload);
           const requestId = parseThoughtRequestId(payload);
-          const result = await this.client.execute(web_book_removeBookmark, bookmarkId);
+          const result = await client.execute(web_book_removeBookmark, bookmarkId);
           this.postIfCurrent(epoch, {
             command: "WEREAD_REMOVE_UNDERLINE_RESULT",
             payload:
@@ -330,12 +382,19 @@ export class WereadDesktopService {
         }
 
         case "WEREAD_READ_SESSION_START": {
+          if (!cookie || !this.visible) break;
           const { bookId, chapterUid, chapterIdx, format } = payload || {};
           const normalizedChapterIdx = parseChapterIdx(chapterIdx);
           if (!bookId || chapterUid == null || normalizedChapterIdx == null) {
             break;
           }
           await this.readReporter.start(bookId, chapterUid, format || "epub", normalizedChapterIdx);
+          // 异步初始化完成时若已切号或视图已隐藏，立刻停止/暂停计时
+          if (epoch !== this.sessionEpoch) {
+            await this.readReporter.stop();
+          } else if (!this.visible) {
+            await this.readReporter.pause();
+          }
           break;
         }
 
@@ -350,7 +409,9 @@ export class WereadDesktopService {
         }
 
         case "WEREAD_READ_ACTIVITY": {
-          this.readReporter.markActivity();
+          if (this.visible && cookie) {
+            this.readReporter.markActivity();
+          }
           break;
         }
 
@@ -358,6 +419,9 @@ export class WereadDesktopService {
           break;
       }
     } catch (error: unknown) {
+      if (error instanceof WeReadSessionAbortedError || epoch !== this.sessionEpoch) {
+        return;
+      }
       const safeMsg = sanitizeErrorMessage(error, "微信读书请求失败");
       this.log("error", `处理消息失败 (${command})`, safeMsg);
       if (isWeReadAuthFailure(error) || /登录|cookie|auth|skey|401/i.test(safeMsg)) {

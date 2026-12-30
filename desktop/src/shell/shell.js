@@ -47,8 +47,17 @@
 
   let snapshot = null;
   let settingsOpen = false;
+  let highlightedApp = null;
   let noticeTimer = null;
   let pendingAuthApp = null;
+
+  function clearManualInputs() {
+    el.inputWereadCookie.value = "";
+    el.inputXCookie.value = "";
+    el.inputXAuth.value = "";
+    el.formManualWeread.hidden = true;
+    el.formManualX.hidden = true;
+  }
 
   function showNotice(text, level = "info", authApp = null) {
     el.noticeText.textContent = text;
@@ -64,18 +73,34 @@
     }, authApp ? 8000 : 3200);
   }
 
-  async function setSettingsOpen(open, focusApp) {
-    settingsOpen = Boolean(open);
+  function syncSettingsDom() {
     el.settingsPanel.hidden = !settingsOpen;
     el.btnSettings.setAttribute("aria-pressed", String(settingsOpen));
     el.railSettings.classList.toggle("active", settingsOpen);
-    el.cardWeread.classList.toggle("is-highlighted", settingsOpen && focusApp === "weread");
-    el.cardX.classList.toggle("is-highlighted", settingsOpen && focusApp === "x");
-    await api.setModalOpen(settingsOpen);
+    el.cardWeread.classList.toggle("is-highlighted", settingsOpen && highlightedApp === "weread");
+    el.cardX.classList.toggle("is-highlighted", settingsOpen && highlightedApp === "x");
+    if (!settingsOpen) {
+      highlightedApp = null;
+      clearManualInputs();
+    }
+  }
+
+  async function setSettingsOpen(open, focusApp) {
+    settingsOpen = Boolean(open);
+    highlightedApp = settingsOpen ? focusApp || null : null;
+    syncSettingsDom();
+    snapshot = await api.setModalOpen(settingsOpen);
+    render();
   }
 
   function render() {
     if (!snapshot) return;
+
+    // 同步主进程 modalOpen（例如通过菜单或快捷键切换应用时自动收起设置面板）
+    if (typeof snapshot.modalOpen === "boolean" && snapshot.modalOpen !== settingsOpen) {
+      settingsOpen = snapshot.modalOpen;
+      syncSettingsDom();
+    }
 
     const isLight = snapshot.theme === "light";
     el.html.setAttribute("data-theme", snapshot.theme);
@@ -93,7 +118,8 @@
 
     const activeAuthed = snapshot.auth[snapshot.activeApp];
     el.quickLoginBtn.hidden = activeAuthed;
-    el.quickLoginBtn.textContent =
+    el.quickLoginBtn.textContent = "登录";
+    el.quickLoginBtn.title =
       snapshot.activeApp === "weread" ? "登录微信读书" : "登录 X";
 
     el.btnPin.classList.toggle("is-active", snapshot.alwaysOnTop);
@@ -123,7 +149,8 @@
     try {
       const result = await api.openLogin(target);
       if (result.ok) {
-        await setSettingsOpen(false);
+        snapshot = await api.getSnapshot();
+        render();
       } else if (!result.canceled && result.error) {
         showNotice(result.error, "error");
       }
@@ -133,43 +160,36 @@
   }
 
   el.railWeread.addEventListener("click", async () => {
-    await setSettingsOpen(false);
     snapshot = await api.switchApp("weread");
     render();
   });
 
   el.railX.addEventListener("click", async () => {
-    await setSettingsOpen(false);
     snapshot = await api.switchApp("x");
     render();
   });
 
   el.btnSettings.addEventListener("click", () => {
     void setSettingsOpen(!settingsOpen);
-    render();
   });
 
   el.railSettings.addEventListener("click", () => {
     void setSettingsOpen(!settingsOpen);
-    render();
   });
 
   el.btnCloseSettings.addEventListener("click", () => {
     void setSettingsOpen(false);
-    render();
   });
 
   el.quickLoginBtn.addEventListener("click", () => {
     if (!snapshot) return;
     void setSettingsOpen(true, snapshot.activeApp);
-    render();
   });
 
   el.noticeAction.addEventListener("click", () => {
     const target = pendingAuthApp || snapshot?.activeApp || "weread";
     el.titleNotice.hidden = true;
     void setSettingsOpen(true, target);
-    render();
   });
 
   el.btnReload.addEventListener("click", () => {
@@ -210,9 +230,8 @@
       showNotice(res.error || "保存失败", "error");
       return;
     }
-    el.inputWereadCookie.value = "";
-    el.formManualWeread.hidden = true;
-    await setSettingsOpen(false);
+    clearManualInputs();
+    snapshot = await api.getSnapshot();
     render();
   });
 
@@ -226,20 +245,28 @@
       showNotice(res.error || "保存失败", "error");
       return;
     }
-    el.inputXCookie.value = "";
-    el.inputXAuth.value = "";
-    el.formManualX.hidden = true;
-    await setSettingsOpen(false);
+    clearManualInputs();
+    snapshot = await api.getSnapshot();
     render();
   });
 
   el.btnLogoutWeread.addEventListener("click", async () => {
-    snapshot = await api.clearAuth("weread");
+    const res = await api.clearAuth("weread");
+    if (!res.ok) {
+      showNotice(res.error || "清除登录状态失败", "error");
+      return;
+    }
+    if (res.snapshot) snapshot = res.snapshot;
     render();
   });
 
   el.btnLogoutX.addEventListener("click", async () => {
-    snapshot = await api.clearAuth("x");
+    const res = await api.clearAuth("x");
+    if (!res.ok) {
+      showNotice(res.error || "清除登录状态失败", "error");
+      return;
+    }
+    if (res.snapshot) snapshot = res.snapshot;
     render();
   });
 
@@ -278,7 +305,6 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && settingsOpen) {
       void setSettingsOpen(false);
-      render();
     }
   });
 
@@ -293,7 +319,6 @@
 
   api.onOpenSettings((focusApp) => {
     void setSettingsOpen(true, focusApp);
-    render();
   });
 
   void api.getSnapshot().then((initial) => {

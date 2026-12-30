@@ -1,5 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
+import { pathToFileURL } from "url";
 import {
   app,
   BrowserWindow,
@@ -15,11 +16,21 @@ import {
 import {
   createElectronCipherAdapter,
   DesktopStore,
+  validateWereadCookie,
+  validateXCredential,
   type DesktopAppId,
   type DesktopTheme,
   type WindowBounds,
 } from "./secretStore";
-import { getMimeType, injectDesktopHtml, resolveStaticAssetPath } from "./protocol";
+import {
+  BOOTSTRAP_SCRIPT_PATH,
+  buildBootstrapScript,
+  getMimeType,
+  injectDesktopHtml,
+  resolveStaticAssetPath,
+  THEME_STYLE_PATH,
+  WEBVIEW_CSP,
+} from "./protocol";
 import { openWereadLoginWindow, openXLoginWindow } from "./authWindow";
 import { installAppMenu } from "./menu";
 import {
@@ -27,12 +38,57 @@ import {
   WereadDesktopService,
   type WebviewMessage,
 } from "../services/wereadService";
-import { buildXCredentialFromRaw, XDesktopService } from "../services/xService";
+import { XDesktopService } from "../services/xService";
 import { downloadXImageWithSaveDialog } from "../services/imageDownload";
 
 const RAIL_WIDTH = 48;
 const TOPBAR_HEIGHT = 38;
 const PROTOCOL_SCHEME = "touchfish";
+
+const WEREAD_ALLOWED_COMMANDS = new Set([
+  "TOGGLE_SHOW_IMG",
+  "SAVE_FONT_SIZE",
+  "WEREAD_SAVE_SCROLL_POSITION",
+  "WEREAD_GET_SHELF",
+  "WEREAD_OPEN_BOOK",
+  "WEREAD_GET_CHAPTER",
+  "WEREAD_GET_CATALOG",
+  "WEREAD_GET_PROGRESS",
+  "WEREAD_GET_UNDERLINES",
+  "WEREAD_GET_BEST_THOUGHTS",
+  "WEREAD_LIKE_THOUGHT",
+  "WEREAD_ADD_THOUGHT",
+  "WEREAD_ADD_UNDERLINE",
+  "WEREAD_REMOVE_UNDERLINE",
+  "WEREAD_READ_SESSION_START",
+  "WEREAD_READ_SESSION_SKIPPED",
+  "WEREAD_READ_SESSION_STOP",
+  "WEREAD_READ_ACTIVITY",
+]);
+
+const X_ALLOWED_COMMANDS = new Set([
+  "TOGGLE_SHOW_IMG",
+  "SAVE_FONT_SIZE",
+  "SAVE_SCROLL_POSITION",
+  "GETDATA",
+  "GET_MY_USER_INFO",
+  "GET_TRANSLATION",
+  "GETCOMMENT",
+  "GETUSERBLOG",
+  "GETLONGTEXT",
+  "GETUSERBYNAME",
+  "GETSEARCH",
+  "GETFOLLOW",
+  "GETCANCELFOLLOW",
+  "GETSETLIKE",
+  "GETCANCELLIKE",
+  "GETCREATECOMMENTS",
+  "GETCREATEREPOST",
+  "GETFOLLOWING",
+  "GETUPLOADIMGURL",
+  "GETNEWBLOGRESULT",
+  "X_DOWNLOAD_IMAGE",
+]);
 
 app.setName("TouchFish");
 
@@ -94,9 +150,14 @@ class TouchFishDesktopApp {
   private themeCss = "";
   private boundsSaveTimer: NodeJS.Timeout | null = null;
   private lastAuthNotifyAt: Record<DesktopAppId, number> = { weread: 0, x: 0 };
+  private authGeneration: Record<DesktopAppId, number> = { weread: 0, x: 0 };
+  private activeLoginWindow: Record<DesktopAppId, BrowserWindow | null> = {
+    weread: null,
+    x: null,
+  };
+  private isQuitting = false;
 
   private get distRoot(): string {
-    // 打包和开发态均在 desktop/dist/main.js 下运行
     return __dirname;
   }
 
@@ -108,6 +169,10 @@ class TouchFishDesktopApp {
     return path.join(this.distRoot, "shell", "index.html");
   }
 
+  private getShellFileUrl(): string {
+    return pathToFileURL(this.getShellHtmlPath()).href;
+  }
+
   private getSnapshot() {
     const prefs = this.store.getPreferences();
     return {
@@ -116,6 +181,7 @@ class TouchFishDesktopApp {
       showImg: prefs.showImg,
       fontSize: prefs.fontSize,
       alwaysOnTop: prefs.alwaysOnTop,
+      modalOpen: this.modalOpen,
       auth: this.store.getAuthStatus(),
       appVersion: app.getVersion(),
     };
@@ -149,6 +215,31 @@ class TouchFishDesktopApp {
     view.webContents.send("touchfish:webview:reply", message);
   }
 
+  private async resetViewClientState(target: DesktopAppId) {
+    this.store.setScrollPosition(target, 0);
+    const view = target === "weread" ? this.wereadView : this.xView;
+    if (!view || view.webContents.isDestroyed()) return;
+    try {
+      await view.webContents.session.clearStorageData({
+        origin: `${PROTOCOL_SCHEME}://${target}`,
+        storages: ["localstorage"],
+      });
+    } catch {
+      // 忽略清理前端本地状态失败
+    }
+    if (!view.webContents.isDestroyed()) {
+      view.webContents.reload();
+    }
+  }
+
+  private closeActiveLoginWindow(target: DesktopAppId) {
+    const win = this.activeLoginWindow[target];
+    this.activeLoginWindow[target] = null;
+    if (win && !win.isDestroyed()) {
+      win.close();
+    }
+  }
+
   private registerProtocol() {
     protocol.handle(PROTOCOL_SCHEME, async (request) => {
       try {
@@ -156,6 +247,32 @@ class TouchFishDesktopApp {
         const host = parsed.hostname;
         if (host !== "weread" && host !== "x") {
           return new Response("Not Found", { status: 404 });
+        }
+
+        if (parsed.pathname === BOOTSTRAP_SCRIPT_PATH) {
+          const prefs = this.store.getPreferences();
+          const script = buildBootstrapScript({
+            showImg: prefs.showImg,
+            fontSize: prefs.fontSize,
+            theme: prefs.theme,
+          });
+          return new Response(script, {
+            status: 200,
+            headers: {
+              "content-type": "application/javascript; charset=utf-8",
+              "cache-control": "no-store",
+            },
+          });
+        }
+
+        if (parsed.pathname === THEME_STYLE_PATH) {
+          return new Response(this.themeCss, {
+            status: 200,
+            headers: {
+              "content-type": "text/css; charset=utf-8",
+              "cache-control": "no-store",
+            },
+          });
         }
 
         const rootDir = this.getAppStaticRoot(host);
@@ -169,15 +286,13 @@ class TouchFishDesktopApp {
           const prefs = this.store.getPreferences();
           const rawHtml = fs.readFileSync(resolved, "utf-8");
           const html = injectDesktopHtml(rawHtml, {
-            showImg: prefs.showImg,
-            fontSize: prefs.fontSize,
             theme: prefs.theme,
-            themeCss: this.themeCss,
           });
           return new Response(html, {
             status: 200,
             headers: {
               "content-type": mime,
+              "content-security-policy": WEBVIEW_CSP,
               "cache-control": "no-store",
             },
           });
@@ -224,6 +339,17 @@ class TouchFishDesktopApp {
       }
     });
 
+    view.webContents.on("will-redirect", (event, url) => {
+      if (url.startsWith(`${PROTOCOL_SCHEME}://${target}/`)) return;
+      event.preventDefault();
+    });
+
+    view.webContents.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
+      if (target === "weread" && isMainFrame && !isInPlace) {
+        void this.wereadService.stopSession();
+      }
+    });
+
     view.webContents.on("did-finish-load", () => {
       const prefs = this.store.getPreferences();
       this.sendToView(target, {
@@ -262,11 +388,11 @@ class TouchFishDesktopApp {
     const showWeread = !this.modalOpen && active === "weread";
     const showX = !this.modalOpen && active === "x";
 
-    if (this.wereadView) {
+    if (this.wereadView && !this.wereadView.webContents.isDestroyed()) {
       this.wereadView.setBounds(bounds);
       this.wereadView.setVisible(showWeread);
     }
-    if (this.xView) {
+    if (this.xView && !this.xView.webContents.isDestroyed()) {
       this.xView.setBounds(bounds);
       this.xView.setVisible(showX);
     }
@@ -314,7 +440,6 @@ class TouchFishDesktopApp {
 
   private setShowImg(showImg: boolean) {
     this.store.updatePreferences({ showImg });
-    // X 前端通过 window.showImg 初始化，切无图模式刷新 X 视图可立刻生效
     this.xView?.webContents.reload();
     this.broadcastSnapshot();
   }
@@ -325,9 +450,10 @@ class TouchFishDesktopApp {
       command: "SET_CONFIG",
       payload: { fontSize: prefs.fontSize },
     });
-    this.xView?.webContents.executeJavaScript(
-      `window.fontSize = ${prefs.fontSize}; document.documentElement.style.setProperty('--app-font-size', '${prefs.fontSize}px');`,
-    ).catch(() => {});
+    this.sendToView("x", {
+      command: "SET_CONFIG",
+      payload: { fontSize: prefs.fontSize },
+    });
     this.broadcastSnapshot();
   }
 
@@ -339,36 +465,68 @@ class TouchFishDesktopApp {
 
   private reloadActiveView() {
     const active = this.store.getPreferences().activeApp;
+    if (active === "weread") {
+      void this.wereadService.stopSession();
+    }
     const view = active === "weread" ? this.wereadView : this.xView;
     view?.webContents.reload();
   }
 
   private async openLogin(target: DesktopAppId) {
+    const existing = this.activeLoginWindow[target];
+    if (existing && !existing.isDestroyed()) {
+      existing.focus();
+      return { ok: false, canceled: true };
+    }
+
+    this.authGeneration[target] += 1;
+    const expectedGen = this.authGeneration[target];
+
+    const windowOpts = {
+      parent: this.mainWindow,
+      onWindowCreated: (win: BrowserWindow) => {
+        this.activeLoginWindow[target] = win;
+      },
+      onWindowClosed: () => {
+        if (this.authGeneration[target] === expectedGen) {
+          this.activeLoginWindow[target] = null;
+        }
+      },
+    };
+
     if (target === "weread") {
-      const result = await openWereadLoginWindow(this.mainWindow, (cookie) => {
+      const result = await openWereadLoginWindow(windowOpts, (cookie) => {
+        if (this.authGeneration.weread !== expectedGen) return false;
         this.store.setWereadCookie(cookie);
         this.wereadService.syncCookie(cookie);
+        return true;
       });
-      if (result.ok) {
+      if (result.ok && this.authGeneration.weread === expectedGen) {
+        this.modalOpen = false;
+        this.updateViewLayout();
         this.broadcastSnapshot();
         this.notifyShell("微信读书登录成功");
-        this.wereadView?.webContents.reload();
+        await this.resetViewClientState("weread");
       } else if (result.error) {
-        this.notifyShell(sanitizeErrorMessage(result.error, "微信读书登录失败"), "error");
+        this.notifyShell(result.error, "error");
       }
       return result;
     }
 
-    const result = await openXLoginWindow(this.mainWindow, (cookie, authorization) => {
+    const result = await openXLoginWindow(windowOpts, (cookie, authorization) => {
+      if (this.authGeneration.x !== expectedGen) return false;
       this.store.setXCredential(cookie, authorization);
       this.xService.notifyCredentialChanged();
+      return true;
     });
-    if (result.ok) {
+    if (result.ok && this.authGeneration.x === expectedGen) {
+      this.modalOpen = false;
+      this.updateViewLayout();
       this.broadcastSnapshot();
       this.notifyShell("X 登录成功");
-      this.xView?.webContents.reload();
+      await this.resetViewClientState("x");
     } else if (result.error) {
-      this.notifyShell(sanitizeErrorMessage(result.error, "X 登录失败"), "error");
+      this.notifyShell(result.error, "error");
     }
     return result;
   }
@@ -376,6 +534,11 @@ class TouchFishDesktopApp {
   private assertShellSender(event: IpcMainInvokeEvent) {
     if (!this.mainWindow || event.sender !== this.mainWindow.webContents) {
       throw new Error("未授权的进程间调用来源");
+    }
+    const frameUrl = event.senderFrame?.url || "";
+    const expectedUrl = this.getShellFileUrl();
+    if (!frameUrl || frameUrl.split(/[?#]/)[0] !== expectedUrl) {
+      throw new Error("未授权的页面来源");
     }
   }
 
@@ -422,6 +585,7 @@ class TouchFishDesktopApp {
       this.assertShellSender(event);
       this.modalOpen = Boolean(open);
       this.updateViewLayout();
+      return this.getSnapshot();
     });
 
     ipcMain.handle("touchfish:shell:reload-active", (event) => {
@@ -437,64 +601,102 @@ class TouchFishDesktopApp {
       return this.openLogin(target);
     });
 
-    ipcMain.handle("touchfish:shell:save-manual-weread", (event, cookie: unknown) => {
+    ipcMain.handle("touchfish:shell:save-manual-weread", async (event, cookie: unknown) => {
       this.assertShellSender(event);
       const raw = typeof cookie === "string" ? cookie.trim() : "";
-      if (!raw) {
-        return { ok: false, error: "请输入有效的微信读书 Cookie" };
+      const validation = validateWereadCookie(raw);
+      if (!validation.ok) {
+        return { ok: false, error: validation.error };
       }
+
+      // 手动保存立即使进行中的旧网页登录失效，防止竞态覆盖
+      this.authGeneration.weread += 1;
+      this.closeActiveLoginWindow("weread");
       try {
         this.store.setWereadCookie(raw);
-        this.wereadService.syncCookie(raw);
-        this.broadcastSnapshot();
-        this.wereadView?.webContents.reload();
-        this.notifyShell("微信读书凭据已加密保存");
-        return { ok: true };
       } catch (error) {
-        return { ok: false, error: sanitizeErrorMessage(error, "保存失败") };
+        const msg =
+          error instanceof Error && /钥匙串|覆盖/.test(error.message)
+            ? error.message
+            : "保存微信读书凭据失败，请确认系统钥匙串可用";
+        return { ok: false, error: msg };
       }
+
+      this.wereadService.syncCookie(raw);
+      this.modalOpen = false;
+      this.updateViewLayout();
+      this.broadcastSnapshot();
+      await this.resetViewClientState("weread");
+      this.notifyShell("微信读书凭据已加密保存");
+      return { ok: true };
     });
 
-    ipcMain.handle("touchfish:shell:save-manual-x", (event, payload: unknown) => {
+    ipcMain.handle("touchfish:shell:save-manual-x", async (event, payload: unknown) => {
       this.assertShellSender(event);
       const record = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
       const cookie = typeof record.cookie === "string" ? record.cookie.trim() : "";
       const authorization =
         typeof record.authorization === "string" ? record.authorization.trim() : "";
 
-      if (!buildXCredentialFromRaw({ cookie, authorization })) {
-        return {
-          ok: false,
-          error: "X 凭据无效：Cookie 需包含 ct0 字段，且需填写 Authorization",
-        };
+      const validation = validateXCredential(cookie, authorization);
+      if (!validation.ok) {
+        return { ok: false, error: validation.error };
       }
+
+      this.authGeneration.x += 1;
+      this.closeActiveLoginWindow("x");
       try {
         this.store.setXCredential(cookie, authorization);
-        this.xService.notifyCredentialChanged();
-        this.broadcastSnapshot();
-        this.xView?.webContents.reload();
-        this.notifyShell("X 凭据已加密保存");
-        return { ok: true };
       } catch (error) {
-        return { ok: false, error: sanitizeErrorMessage(error, "保存失败") };
+        const msg =
+          error instanceof Error && /钥匙串|覆盖/.test(error.message)
+            ? error.message
+            : "保存 X 凭据失败，请确认系统钥匙串可用";
+        return { ok: false, error: msg };
       }
+
+      this.xService.notifyCredentialChanged();
+      this.modalOpen = false;
+      this.updateViewLayout();
+      this.broadcastSnapshot();
+      await this.resetViewClientState("x");
+      this.notifyShell("X 凭据已加密保存");
+      return { ok: true };
     });
 
-    ipcMain.handle("touchfish:shell:clear-auth", (event, target: unknown) => {
+    ipcMain.handle("touchfish:shell:clear-auth", async (event, target: unknown) => {
       this.assertShellSender(event);
+      if (target !== "weread" && target !== "x") {
+        return { ok: false, error: "不支持的应用标识" };
+      }
+
+      this.authGeneration[target] += 1;
+      this.closeActiveLoginWindow(target);
+      try {
+        if (target === "weread") {
+          this.store.clearWereadCredential();
+        } else {
+          this.store.clearXCredential();
+        }
+      } catch {
+        return {
+          ok: false,
+          error: "清除账号凭据失败，请确认系统钥匙串可用后重试",
+        };
+      }
+
       if (target === "weread") {
-        this.store.clearWereadCredential();
         this.wereadService.syncCookie("");
-        this.wereadView?.webContents.reload();
+        await this.resetViewClientState("weread");
         this.notifyShell("已清除微信读书登录状态");
-      } else if (target === "x") {
-        this.store.clearXCredential();
+      } else {
         this.xService.notifyCredentialChanged();
-        this.xView?.webContents.reload();
+        await this.resetViewClientState("x");
         this.notifyShell("已清除 X 登录状态");
       }
+
       this.broadcastSnapshot();
-      return this.getSnapshot();
+      return { ok: true, snapshot: this.getSnapshot() };
     });
 
     ipcMain.on("touchfish:webview:message", (event: IpcMainEvent, message: WebviewMessage) => {
@@ -508,7 +710,14 @@ class TouchFishDesktopApp {
       }
       if (!sourceApp) return;
 
-      // 通用命令由宿主统一处理
+      // 校验文档级来源与命令白名单
+      const frameUrl = event.senderFrame?.url || "";
+      if (!frameUrl.startsWith(`${PROTOCOL_SCHEME}://${sourceApp}/`)) return;
+
+      const allowlist =
+        sourceApp === "weread" ? WEREAD_ALLOWED_COMMANDS : X_ALLOWED_COMMANDS;
+      if (!allowlist.has(message.command)) return;
+
       if (message.command === "TOGGLE_SHOW_IMG") {
         const next = Boolean(message.payload);
         this.store.updatePreferences({ showImg: next });
@@ -524,9 +733,10 @@ class TouchFishDesktopApp {
             payload: { fontSize: prefs.fontSize },
           });
         } else {
-          this.xView?.webContents.executeJavaScript(
-            `window.fontSize = ${prefs.fontSize}; document.documentElement.style.setProperty('--app-font-size', '${prefs.fontSize}px');`,
-          ).catch(() => {});
+          this.sendToView("x", {
+            command: "SET_CONFIG",
+            payload: { fontSize: prefs.fontSize },
+          });
         }
         this.broadcastSnapshot();
         return;
@@ -552,6 +762,7 @@ class TouchFishDesktopApp {
     const bounds = clampWindowBoundsToDisplays(prefs.windowBounds);
     const bg = prefs.theme === "light" ? "#ffffff" : "#1a1c22";
 
+    this.modalOpen = false;
     this.mainWindow = new BrowserWindow({
       width: bounds.width,
       height: bounds.height,
@@ -570,15 +781,27 @@ class TouchFishDesktopApp {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
+        navigateOnDragDrop: false,
         devTools: !app.isPackaged,
       },
     });
 
+    const shellUrl = this.getShellFileUrl();
     this.mainWindow.webContents.setWindowOpenHandler(({ url }) => {
       if (isSafeExternalUrl(url)) {
         void shell.openExternal(url);
       }
       return { action: "deny" };
+    });
+    this.mainWindow.webContents.on("will-navigate", (event, url) => {
+      if (url.split(/[?#]/)[0] !== shellUrl) {
+        event.preventDefault();
+      }
+    });
+    this.mainWindow.webContents.on("will-redirect", (event, url) => {
+      if (url.split(/[?#]/)[0] !== shellUrl) {
+        event.preventDefault();
+      }
     });
 
     this.wereadView = this.createWebview("weread");
@@ -597,7 +820,15 @@ class TouchFishDesktopApp {
     this.mainWindow.on("show", () => this.updateViewLayout());
 
     this.mainWindow.on("closed", () => {
+      this.modalOpen = false;
       void this.wereadService.dispose();
+      // 显式关闭子视图 WebContents，避免 macOS 关窗保活时后台残留渲染进程
+      if (this.wereadView && !this.wereadView.webContents.isDestroyed()) {
+        this.wereadView.webContents.close();
+      }
+      if (this.xView && !this.xView.webContents.isDestroyed()) {
+        this.xView.webContents.close();
+      }
       this.wereadView = null;
       this.xView = null;
       this.mainWindow = null;
@@ -619,7 +850,10 @@ class TouchFishDesktopApp {
     }
 
     app.on("second-instance", () => {
-      if (!this.mainWindow) return;
+      if (!this.mainWindow) {
+        this.createMainWindow();
+        return;
+      }
       if (this.mainWindow.isMinimized()) this.mainWindow.restore();
       this.mainWindow.show();
       this.mainWindow.focus();
@@ -678,6 +912,10 @@ class TouchFishDesktopApp {
         },
       });
 
+      if (this.store.hasCredentialLoadError()) {
+        this.notifyShell("无法解密已有账号凭据，请检查系统钥匙串授权", "error");
+      }
+
       app.on("activate", () => {
         if (!this.mainWindow) {
           this.createMainWindow();
@@ -688,8 +926,21 @@ class TouchFishDesktopApp {
       });
     });
 
-    app.on("before-quit", () => {
-      void this.wereadService?.dispose();
+    app.on("before-quit", (event) => {
+      if (this.isQuitting) return;
+      this.isQuitting = true;
+      if (this.wereadService) {
+        event.preventDefault();
+        // 等待最后一次阅读时长上报（最多 2 秒避免卡住退出）
+        Promise.race([
+          this.wereadService.dispose(),
+          new Promise<void>(resolve => setTimeout(resolve, 2000)),
+        ])
+          .catch(() => {})
+          .finally(() => {
+            app.exit(0);
+          });
+      }
     });
 
     app.on("window-all-closed", () => {

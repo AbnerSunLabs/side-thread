@@ -9,6 +9,7 @@ export interface ShellSnapshot {
   showImg: boolean;
   fontSize: number;
   alwaysOnTop: boolean;
+  modalOpen: boolean;
   auth: {
     weread: boolean;
     x: boolean;
@@ -34,7 +35,7 @@ const shellApi = {
     ipcRenderer.invoke("touchfish:shell:set-font-size", fontSize),
   setAlwaysOnTop: (alwaysOnTop: boolean): Promise<ShellSnapshot> =>
     ipcRenderer.invoke("touchfish:shell:set-always-on-top", alwaysOnTop),
-  setModalOpen: (open: boolean): Promise<void> =>
+  setModalOpen: (open: boolean): Promise<ShellSnapshot> =>
     ipcRenderer.invoke("touchfish:shell:set-modal-open", open),
   reloadActiveView: (): Promise<void> => ipcRenderer.invoke("touchfish:shell:reload-active"),
   openLogin: (app: ShellAppId): Promise<{ ok: boolean; canceled?: boolean; error?: string }> =>
@@ -46,7 +47,9 @@ const shellApi = {
     authorization: string;
   }): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke("touchfish:shell:save-manual-x", payload),
-  clearAuth: (app: ShellAppId): Promise<ShellSnapshot> =>
+  clearAuth: (
+    app: ShellAppId,
+  ): Promise<{ ok: boolean; snapshot?: ShellSnapshot; error?: string }> =>
     ipcRenderer.invoke("touchfish:shell:clear-auth", app),
   onSnapshot: (listener: (snapshot: ShellSnapshot) => void) => {
     const wrapped = (_event: Electron.IpcRendererEvent, snapshot: ShellSnapshot) => listener(snapshot);

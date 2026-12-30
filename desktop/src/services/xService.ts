@@ -25,6 +25,7 @@ import {
   parseXTimelineToXAJAX,
 } from "../../../src/core/xMapper";
 import { detectImageType } from "../../../src/utils/xImageGuard";
+import { validateXCredential } from "../main/secretStore";
 import { sanitizeErrorMessage, type WebviewMessage } from "./wereadService";
 
 export interface XApiClient {
@@ -82,12 +83,26 @@ export function buildXCredentialFromRaw(
   raw: { cookie: string; authorization: string } | null,
 ): XCredential | null {
   if (!raw?.cookie || !raw?.authorization) return null;
+  if (!validateXCredential(raw.cookie, raw.authorization).ok) return null;
   const csrfToken = extractCt0FromCookie(raw.cookie);
   if (!csrfToken) return null;
   return {
-    cookie: raw.cookie,
-    authorization: raw.authorization,
+    cookie: raw.cookie.trim(),
+    authorization: raw.authorization.trim(),
     csrfToken,
+  };
+}
+
+function stripRawTimelinePayload(parsed: ReturnType<typeof parseXTimelineToXAJAX>) {
+  // 仅返回渲染层需要的最小字段，不把整包原始 GraphQL 响应透传给页面
+  return {
+    ok: parsed.ok,
+    since_id: parsed.since_id,
+    max_id: parsed.max_id,
+    total_number: parsed.total_number,
+    statuses: parsed.statuses,
+    since_id_str: parsed.since_id_str,
+    max_id_str: parsed.max_id_str,
   };
 }
 
@@ -118,7 +133,9 @@ export class XDesktopService {
     this.deps.postMessage(message);
   }
 
-  private handleUnauthorized(code: number, message?: string) {
+  private handleUnauthorized(epoch: number, code: number, message?: string) {
+    // 切号后旧请求的报错与鉴权提醒必须同时丢弃，避免污染新账号状态
+    if (epoch !== this.sessionEpoch) return;
     if (code === 401 || code === 403) {
       this.deps.onAuthRequired("X 登录凭据已失效，请重新登录");
     } else if (message) {
@@ -135,14 +152,18 @@ export class XDesktopService {
       try {
         await this.deps.downloadImage({ url: String(url || ""), fileName });
       } catch (error) {
-        this.deps.notify(sanitizeErrorMessage(error, "图片下载失败"), "error");
+        if (epoch === this.sessionEpoch) {
+          this.deps.notify(sanitizeErrorMessage(error, "图片下载失败"), "error");
+        }
       }
       return;
     }
 
     const credential = buildXCredentialFromRaw(this.deps.getRawCredential());
     if (!credential) {
-      this.deps.onAuthRequired("请先登录 X 账号");
+      if (epoch === this.sessionEpoch) {
+        this.deps.onAuthRequired("请先登录 X 账号");
+      }
       this.postReply(epoch, {
         command: this.replyCommandFor(command),
         payload: { ok: 0, msg: "请先在账号设置中登录 X" },
@@ -209,12 +230,12 @@ export class XDesktopService {
           }
 
           if (res.code !== 0) {
-            this.handleUnauthorized(res.code, res.message);
+            this.handleUnauthorized(epoch, res.code, res.message);
           }
 
           const mappedData =
             res.code === 0
-              ? parseXTimelineToXAJAX(res.data)
+              ? stripRawTimelinePayload(parseXTimelineToXAJAX(res.data))
               : { ok: 0, msg: sanitizeErrorMessage(res.message, "获取 X 时间线失败") };
 
           if (activeTab === "latest" && "statuses" in mappedData) {
@@ -253,13 +274,19 @@ export class XDesktopService {
               const addEntriesInst = instructions.find(
                 (i: any) => i.type === "TimelineAddEntries",
               );
-              const tweetEntry = addEntriesInst?.entries?.find((e: any) =>
+              const tweetEntries = (addEntriesInst?.entries || []).filter((e: any) =>
                 e.entryId?.startsWith("tweet-"),
               );
-              const u =
-                tweetEntry?.content?.itemContent?.tweet_results?.result?.core
-                  ?.user_results?.result;
-              if (u?.legacy) finalUser = u;
+              for (const entry of tweetEntries) {
+                const u =
+                  entry?.content?.itemContent?.tweet_results?.result?.core
+                    ?.user_results?.result;
+                // 仅认本人 rest_id 匹配的作者，避免把转推原作者误当成当前账号
+                if (u?.legacy && String(u.rest_id) === String(userId)) {
+                  finalUser = u;
+                  break;
+                }
+              }
             }
 
             const legacy = finalUser?.legacy;
@@ -293,7 +320,7 @@ export class XDesktopService {
               };
             }
           } else if (res.code !== 0) {
-            this.handleUnauthorized(res.code, res.message);
+            this.handleUnauthorized(epoch, res.code, res.message);
           }
 
           this.postReply(epoch, {
@@ -307,7 +334,7 @@ export class XDesktopService {
         case "GET_TRANSLATION": {
           const { id } = payload || {};
           const res = await this.api.translateXPost(String(id || ""), credential);
-          if (res.code !== 0) this.handleUnauthorized(res.code);
+          if (res.code !== 0) this.handleUnauthorized(epoch, res.code);
           this.postReply(epoch, {
             command: "SEND_TRANSLATION",
             payload:
@@ -323,7 +350,7 @@ export class XDesktopService {
           const tweetId = String(typeof payload === "object" ? payload?.id : payload);
           const res = await this.api.getTweetDetail(tweetId, credential);
           if (res.code !== 0) {
-            this.handleUnauthorized(res.code);
+            this.handleUnauthorized(epoch, res.code);
             this.postReply(epoch, {
               command: "SENDCOMMENT",
               payload: { ok: 0, msg: sanitizeErrorMessage(res.message, "加载评论失败") },
@@ -378,12 +405,12 @@ export class XDesktopService {
             { userId: uid, cursor: cursor || undefined },
             credential,
           );
-          if (res.code !== 0) this.handleUnauthorized(res.code);
+          if (res.code !== 0) this.handleUnauthorized(epoch, res.code);
           this.postReply(epoch, {
             command: "SENDUSERBLOG",
             payload:
               res.code === 0
-                ? parseXTimelineToXAJAX(res.data)
+                ? stripRawTimelinePayload(parseXTimelineToXAJAX(res.data))
                 : { ok: 0, msg: sanitizeErrorMessage(res.message, "获取推文失败") },
             uuid,
           });
@@ -412,7 +439,7 @@ export class XDesktopService {
               };
             }
           } else {
-            this.handleUnauthorized(res.code);
+            this.handleUnauthorized(epoch, res.code);
           }
           this.postReply(epoch, {
             command: "SENDLONGTEXT",
@@ -467,7 +494,7 @@ export class XDesktopService {
               },
             };
           } else if (res.code !== 0) {
-            this.handleUnauthorized(res.code);
+            this.handleUnauthorized(epoch, res.code);
           }
           this.postReply(epoch, {
             command: "SENDUSERBYNAME",
@@ -513,12 +540,12 @@ export class XDesktopService {
           }
 
           const res = await this.api.getXSearchTimeline(params, credential);
-          if (res.code !== 0) this.handleUnauthorized(res.code);
+          if (res.code !== 0) this.handleUnauthorized(epoch, res.code);
           this.postReply(epoch, {
             command: "SENDSEARCH",
             payload:
               res.code === 0
-                ? parseXTimelineToXAJAX(res.data)
+                ? stripRawTimelinePayload(parseXTimelineToXAJAX(res.data))
                 : { ok: 0, msg: sanitizeErrorMessage(res.message, "搜索失败") },
             uuid,
           });
@@ -527,7 +554,7 @@ export class XDesktopService {
 
         case "GETFOLLOW": {
           const res = await this.api.followXUser(String(payload), credential);
-          if (res.code !== 0) this.handleUnauthorized(res.code);
+          if (res.code !== 0) this.handleUnauthorized(epoch, res.code);
           this.postReply(epoch, {
             command: "SENDFOLLOW",
             payload:
@@ -541,7 +568,7 @@ export class XDesktopService {
 
         case "GETCANCELFOLLOW": {
           const res = await this.api.unfollowXUser(String(payload), credential);
-          if (res.code !== 0) this.handleUnauthorized(res.code);
+          if (res.code !== 0) this.handleUnauthorized(epoch, res.code);
           this.postReply(epoch, {
             command: "SENDCANCELFOLLOW",
             payload:
@@ -555,7 +582,7 @@ export class XDesktopService {
 
         case "GETSETLIKE": {
           const res = await this.api.favoriteXTweet(String(payload), credential);
-          if (res.code !== 0) this.handleUnauthorized(res.code);
+          if (res.code !== 0) this.handleUnauthorized(epoch, res.code);
           this.postReply(epoch, {
             command: "SENDSETLIKE",
             payload:
@@ -569,7 +596,7 @@ export class XDesktopService {
 
         case "GETCANCELLIKE": {
           const res = await this.api.unfavoriteXTweet(String(payload), credential);
-          if (res.code !== 0) this.handleUnauthorized(res.code);
+          if (res.code !== 0) this.handleUnauthorized(epoch, res.code);
           this.postReply(epoch, {
             command: "SENDCANCELLIKE",
             payload:
@@ -588,7 +615,7 @@ export class XDesktopService {
             { replyToId: String(id) },
             credential,
           );
-          if (res.code !== 0) this.handleUnauthorized(res.code);
+          if (res.code !== 0) this.handleUnauthorized(epoch, res.code);
           this.postReply(epoch, {
             command: "SENDCREATECOMMENTS",
             payload:
@@ -608,7 +635,7 @@ export class XDesktopService {
             screen_name,
             credential,
           );
-          if (res.code !== 0) this.handleUnauthorized(res.code);
+          if (res.code !== 0) this.handleUnauthorized(epoch, res.code);
           this.postReply(epoch, {
             command: "SENDCREATEREPOST",
             payload:
@@ -651,7 +678,7 @@ export class XDesktopService {
             cursor || undefined,
             credential,
           );
-          if (res.code !== 0) this.handleUnauthorized(res.code);
+          if (res.code !== 0) this.handleUnauthorized(epoch, res.code);
           this.postReply(epoch, {
             command: "SENDFOLLOWING",
             payload:
@@ -669,6 +696,15 @@ export class XDesktopService {
             /^data:image\/\w+;base64,/,
             "",
           );
+          // 解码前先校验 base64 长度上限，避免超大载荷分配内存
+          if (!base64Data || base64Data.length > 22 * 1024 * 1024) {
+            this.postReply(epoch, {
+              command: "SENDUPLOADIMGURL",
+              payload: { ok: 0, msg: "图片类型或体积不符合要求" },
+              uuid,
+            });
+            break;
+          }
           const buffer = Buffer.from(base64Data, "base64");
           const detectedType = detectImageType(buffer);
           const maxBytes =
@@ -685,7 +721,7 @@ export class XDesktopService {
             { buffer, type: detectedType, size: buffer.length },
             credential,
           );
-          if (res.code !== 0) this.handleUnauthorized(res.code);
+          if (res.code !== 0) this.handleUnauthorized(epoch, res.code);
           const mediaId = res.data?.media_id_string;
           this.postReply(epoch, {
             command: "SENDUPLOADIMGURL",
@@ -730,7 +766,7 @@ export class XDesktopService {
             { mediaIds: mediaIds.length > 0 ? mediaIds : data?.media_ids },
             credential,
           );
-          if (res.code !== 0) this.handleUnauthorized(res.code);
+          if (res.code !== 0) this.handleUnauthorized(epoch, res.code);
           this.postReply(epoch, {
             command: "SENDNEWBLOGRESULT",
             payload:
@@ -751,6 +787,7 @@ export class XDesktopService {
         }
       }
     } catch (error: unknown) {
+      if (epoch !== this.sessionEpoch) return;
       const safeMsg = sanitizeErrorMessage(error, "X 请求发生错误");
       this.postReply(epoch, {
         command: this.replyCommandFor(command),

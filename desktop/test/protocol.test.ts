@@ -3,7 +3,14 @@ import assert from "node:assert/strict";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { injectDesktopHtml, resolveStaticAssetPath } from "../src/main/protocol";
+import {
+  BOOTSTRAP_SCRIPT_PATH,
+  buildBootstrapScript,
+  injectDesktopHtml,
+  resolveStaticAssetPath,
+  THEME_STYLE_PATH,
+  WEBVIEW_CSP,
+} from "../src/main/protocol";
 
 test("resolveStaticAssetPath resolves valid files and blocks traversal/symlink escapes", () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "touchfish-proto-"));
@@ -25,7 +32,6 @@ test("resolveStaticAssetPath resolves valid files and blocks traversal/symlink e
       fs.realpathSync(path.join(rootDir, "assets", "app.js")),
     );
 
-    // 路径越权与软链逃逸必须全部拦截
     assert.equal(resolveStaticAssetPath(rootDir, "/../secret.txt"), null);
     assert.equal(resolveStaticAssetPath(rootDir, "/%2e%2e/secret.txt"), null);
     assert.equal(resolveStaticAssetPath(rootDir, "/assets/../../secret.txt"), null);
@@ -38,18 +44,25 @@ test("resolveStaticAssetPath resolves valid files and blocks traversal/symlink e
   }
 });
 
-test("injectDesktopHtml injects theme kind, referrer meta, and windowConfig", () => {
+test("injectDesktopHtml uses external bootstrap/theme links with strict CSP and no inline script", () => {
   const raw = "<!doctype html><html><head><title>T</title></head><body><div id='root'></div></body></html>";
-  const html = injectDesktopHtml(raw, {
-    showImg: false,
-    fontSize: 16,
-    theme: "light",
-    themeCss: ":root{--vscode-foreground:#111;}",
-  });
+  const html = injectDesktopHtml(raw, { theme: "light" });
 
   assert.match(html, /data-vscode-theme-kind="vscode-light"/);
-  assert.match(html, /window\.showImg = false;/);
-  assert.match(html, /window\.fontSize = 16;/);
   assert.match(html, /name="referrer" content="no-referrer"/);
-  assert.match(html, /--vscode-foreground:#111;/);
+  assert.ok(html.includes(`<script src="${BOOTSTRAP_SCRIPT_PATH}"></script>`));
+  assert.ok(html.includes(`<link rel="stylesheet" href="${THEME_STYLE_PATH}" />`));
+  // 不允许注入内联脚本，保障 script-src 'self'
+  assert.equal(/<script(?![^>]*\bsrc=)/i.test(html), false);
+
+  assert.match(WEBVIEW_CSP, /script-src 'self'/);
+  assert.equal(WEBVIEW_CSP.includes("script-src 'self' 'unsafe-inline'"), false);
+  assert.match(WEBVIEW_CSP, /connect-src 'none'/);
+  assert.match(WEBVIEW_CSP, /frame-src 'none'/);
+  assert.match(WEBVIEW_CSP, /object-src 'none'/);
+
+  const script = buildBootstrapScript({ showImg: false, fontSize: 16, theme: "light" });
+  assert.match(script, /window\.showImg = false;/);
+  assert.match(script, /window\.fontSize = 16;/);
+  assert.match(script, /ev\.origin !== window\.location\.origin/);
 });

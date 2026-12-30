@@ -112,11 +112,12 @@ export function installAppMenu(actions: MenuActions) {
     {
       label: "窗口",
       submenu: [
+        { role: "close", label: "关闭窗口" },
         { role: "minimize", label: "最小化" },
         { role: "zoom", label: "缩放" },
         ...(isMac
           ? [{ type: "separator" as const }, { role: "front" as const, label: "前置全部窗口" }]
-          : [{ role: "close" as const, label: "关闭" }]),
+          : []),
       ],
     },
   ];

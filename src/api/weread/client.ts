@@ -14,6 +14,13 @@ type RenewalResult = {
 
 type RenewalFunction = (url: string, cookie: string) => Promise<RenewalResult>;
 
+export class WeReadSessionAbortedError extends Error {
+  constructor(message = "微信读书会话已切换，请求已中止") {
+    super(message);
+    this.name = "WeReadSessionAbortedError";
+  }
+}
+
 export class WeReadClient {
   private refreshPromise: Promise<void> | null = null;
 
@@ -21,6 +28,7 @@ export class WeReadClient {
     private auth: WeReadAuth,
     private onCookieUpdate?: (newCookie: string) => void | Promise<void>,
     private renewCookie: RenewalFunction = web_login_renewal,
+    private readonly isAborted: () => boolean = () => false,
   ) {}
 
   setCookie(cookie: string) {
@@ -33,15 +41,24 @@ export class WeReadClient {
    * @param args API 函数的参数列表（不含 cookie）
    */
   async execute<T>(apiFunc: (...args: any[]) => Promise<T>, ...args: any[]): Promise<T> {
+    if (this.isAborted()) {
+      throw new WeReadSessionAbortedError();
+    }
     const requestCookie = this.auth.cookie;
     let result: T;
     try {
       result = await apiFunc(...args, requestCookie);
     } catch (error: any) {
+      if (this.isAborted()) {
+        throw new WeReadSessionAbortedError();
+      }
       if (!isWeReadAuthFailure(error)) throw error;
       return this.refreshAndRetry(apiFunc, args, requestCookie);
     }
 
+    if (this.isAborted()) {
+      throw new WeReadSessionAbortedError();
+    }
     if (!isWeReadAuthFailure(result)) return result;
     return this.refreshAndRetry(apiFunc, args, requestCookie);
   }
@@ -51,9 +68,15 @@ export class WeReadClient {
     args: any[],
     failedCookie: string,
   ): Promise<T> {
+    if (this.isAborted()) {
+      throw new WeReadSessionAbortedError();
+    }
     if (this.auth.cookie === failedCookie) {
       console.log("[WeRead] 检测到鉴权失效，尝试续期 Cookie...");
       await this.refresh();
+    }
+    if (this.isAborted()) {
+      throw new WeReadSessionAbortedError();
     }
     const result = await apiFunc(...args, this.auth.cookie);
     if (isWeReadAuthFailure(result)) {
@@ -73,11 +96,17 @@ export class WeReadClient {
 
   private async performRefresh(): Promise<void> {
     try {
+      if (this.isAborted()) {
+        throw new WeReadSessionAbortedError();
+      }
       const cookieAtStart = this.auth.cookie;
       const renewalData = await this.renewCookie(
         "https://weread.qq.com/",
         cookieAtStart,
       );
+      if (this.isAborted()) {
+        throw new WeReadSessionAbortedError();
+      }
       if (!renewalData?.accessToken) {
         throw new Error("微信读书 Cookie 续期成功但未返回新的 wr_skey");
       }
@@ -92,12 +121,15 @@ export class WeReadClient {
       if (renewalData.refreshToken) newValues.wr_rt = renewalData.refreshToken;
 
       this.auth.cookie = updateCookie(cookieAtStart, newValues);
-      if (this.onCookieUpdate) {
+      if (this.onCookieUpdate && !this.isAborted()) {
         await this.onCookieUpdate(this.auth.cookie);
       }
       console.log("[WeRead] Cookie 续期成功");
     } catch (error: any) {
-      console.error("[WeRead] Cookie 续期失败:", error.message);
+      if (error instanceof WeReadSessionAbortedError) {
+        throw error;
+      }
+      console.error("[WeRead] Cookie 续期失败");
       throw error;
     }
   }
