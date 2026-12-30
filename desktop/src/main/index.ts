@@ -21,7 +21,6 @@ import {
   createElectronCipherAdapter,
   DesktopStore,
   parseCurlForXCredential,
-  validateWereadCookie,
   validateXCredential,
   type DesktopAppId,
   type DesktopTheme,
@@ -857,45 +856,6 @@ class TouchFishDesktopApp {
         return { ok: false, error: "不支持的应用标识" };
       }
       return this.openLogin(target);
-    });
-
-    ipcMain.handle("touchfish:shell:save-manual-weread", async (event, cookie: unknown) => {
-      this.assertShellSender(event);
-      const raw = typeof cookie === "string" ? cookie.trim() : "";
-      const validation = validateWereadCookie(raw);
-      if (!validation.ok) {
-        return { ok: false, error: validation.error };
-      }
-
-      this.authGeneration.weread += 1;
-      this.closeActiveLoginWindow("weread");
-      const hadXBefore = Boolean(this.store.getXRawCredential());
-      const prevAuthorized = this.viewAuthorized.weread;
-      const nextEpoch = this.revokeViewAuthSynchronously("weread");
-      try {
-        this.store.setWereadCookie(raw);
-      } catch (error) {
-        this.viewAuthEpoch.weread -= 1;
-        this.viewAuthorized.weread = prevAuthorized;
-        const msg =
-          error instanceof Error && /钥匙串|覆盖/.test(error.message)
-            ? error.message
-            : "保存微信读书凭据失败，请确认系统钥匙串可用";
-        return { ok: false, error: msg };
-      }
-
-      this.wereadService.syncCookie(this.store.getWereadCookie());
-      this.syncRecoveredSiblingService("weread", hadXBefore);
-      this.modalOpen = false;
-      this.updateViewLayout();
-      this.broadcastSnapshot();
-      const status = await this.reloadViewWithFreshEpoch("weread", nextEpoch);
-      if (status === "ok" && this.viewAuthEpoch.weread === nextEpoch) {
-        this.notifyShell("微信读书凭据已加密保存");
-      } else if (status === "failed" && this.viewAuthEpoch.weread === nextEpoch) {
-        this.notifyReloadFailed("weread", "凭据已加密保存");
-      }
-      return { ok: true };
     });
 
     ipcMain.handle("touchfish:shell:save-manual-x", async (event, payload: unknown) => {

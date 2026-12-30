@@ -42,8 +42,6 @@ const shellApi = {
     ipcRenderer.invoke("touchfish:shell:open-quick-menu", pos),
   openLogin: (app: ShellAppId): Promise<{ ok: boolean; canceled?: boolean; error?: string }> =>
     ipcRenderer.invoke("touchfish:shell:open-login", app),
-  saveManualWeread: (cookie: string): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke("touchfish:shell:save-manual-weread", cookie),
   saveManualX: (payload: {
     cookie: string;
     authorization: string;

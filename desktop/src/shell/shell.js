@@ -22,13 +22,10 @@
     badgeX: document.getElementById("badgeX"),
     btnLoginWeread: document.getElementById("btnLoginWeread"),
     btnLoginX: document.getElementById("btnLoginX"),
-    btnToggleManualWeread: document.getElementById("btnToggleManualWeread"),
     btnToggleManualX: document.getElementById("btnToggleManualX"),
     btnLogoutWeread: document.getElementById("btnLogoutWeread"),
     btnLogoutX: document.getElementById("btnLogoutX"),
-    formManualWeread: document.getElementById("formManualWeread"),
     formManualX: document.getElementById("formManualX"),
-    inputWereadCookie: document.getElementById("inputWereadCookie"),
     inputXCookie: document.getElementById("inputXCookie"),
     inputXAuth: document.getElementById("inputXAuth"),
     prefThemeDark: document.getElementById("prefThemeDark"),
@@ -48,10 +45,6 @@
   let pendingAuthApp = null;
 
   function clearManualInputs(target) {
-    if (!target || target === "weread") {
-      el.inputWereadCookie.value = "";
-      el.formManualWeread.hidden = true;
-    }
     if (!target || target === "x") {
       el.inputXCookie.value = "";
       el.inputXAuth.value = "";
@@ -201,26 +194,9 @@
   el.btnLoginWeread.addEventListener("click", () => void runLogin("weread"));
   el.btnLoginX.addEventListener("click", () => void runLogin("x"));
 
-  el.btnToggleManualWeread.addEventListener("click", () => {
-    el.formManualWeread.hidden = !el.formManualWeread.hidden;
-    if (!el.formManualWeread.hidden) el.inputWereadCookie.focus();
-  });
-
   el.btnToggleManualX.addEventListener("click", () => {
     el.formManualX.hidden = !el.formManualX.hidden;
     if (!el.formManualX.hidden) el.inputXCookie.focus();
-  });
-
-  el.formManualWeread.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const res = await api.saveManualWeread(el.inputWereadCookie.value);
-    if (!res.ok) {
-      showNotice(res.error || "保存失败", "error");
-      return;
-    }
-    clearManualInputs();
-    snapshot = await api.getSnapshot();
-    render();
   });
 
   el.formManualX.addEventListener("submit", async (e) => {
