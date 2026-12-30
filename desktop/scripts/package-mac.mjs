@@ -61,6 +61,10 @@ function setPlistKey(plistPath, key, value) {
   runExec("/usr/bin/plutil", ["-replace", key, "-string", value, plistPath]);
 }
 
+function setPlistBool(plistPath, key, value) {
+  runExec("/usr/bin/plutil", ["-replace", key, "-bool", value ? "YES" : "NO", plistPath]);
+}
+
 function atomicSwapApp(stagingApp, targetApp) {
   const backupApp = `${targetApp}.backup-${Date.now()}`;
   const hadExisting = fs.existsSync(targetApp);
@@ -147,6 +151,8 @@ function main() {
     setPlistKey(plistPath, "CFBundleIdentifier", bundleId);
     setPlistKey(plistPath, "CFBundleShortVersionString", pkg.version);
     setPlistKey(plistPath, "CFBundleVersion", pkg.version);
+    // 在 macOS LaunchServices 系统层禁止多开，双击或聚焦搜索打开时直接唤起已有实例
+    setPlistBool(plistPath, "LSMultipleInstancesProhibited", true);
 
     fs.rmSync(path.join(resourcesDir, "default_app.asar"), { force: true });
     const appDir = path.join(resourcesDir, "app");

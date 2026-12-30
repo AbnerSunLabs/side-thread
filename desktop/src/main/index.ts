@@ -1029,7 +1029,25 @@ class TouchFishDesktopApp {
     });
   }
 
+  private focusOrCreateMainWindow() {
+    if (!this.store) return;
+    if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+      if (this.mainWindow.isMinimized()) this.mainWindow.restore();
+      this.mainWindow.show();
+      this.mainWindow.focus();
+      if (process.platform === "darwin") {
+        app.focus({ steal: true });
+      }
+      return;
+    }
+    this.createMainWindow();
+  }
+
   private createMainWindow() {
+    if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+      this.focusOrCreateMainWindow();
+      return;
+    }
     const prefs = this.store.getPreferences();
     const bounds = clampWindowBoundsToDisplays(prefs.windowBounds);
     const isMac = process.platform === "darwin";
@@ -1126,18 +1144,13 @@ class TouchFishDesktopApp {
   public start() {
     const gotLock = app.requestSingleInstanceLock();
     if (!gotLock) {
-      app.quit();
+      // 单实例锁未拿到时立即退出，避免 macOS 程序坞闪出第二个图标
+      app.exit(0);
       return;
     }
 
     app.on("second-instance", () => {
-      if (!this.mainWindow) {
-        this.createMainWindow();
-        return;
-      }
-      if (this.mainWindow.isMinimized()) this.mainWindow.restore();
-      this.mainWindow.show();
-      this.mainWindow.focus();
+      this.focusOrCreateMainWindow();
     });
 
     app.whenReady().then(async () => {
@@ -1211,12 +1224,7 @@ class TouchFishDesktopApp {
       }
 
       app.on("activate", () => {
-        if (!this.mainWindow) {
-          this.createMainWindow();
-        } else {
-          this.mainWindow.show();
-          this.mainWindow.focus();
-        }
+        this.focusOrCreateMainWindow();
       });
     });
 
