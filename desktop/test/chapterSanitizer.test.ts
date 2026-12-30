@@ -14,6 +14,7 @@ test("sanitizeChapterHtml decodes entities safely (incl. out-of-range codepoints
     <script>window.acquireVsCodeApi().postMessage({command:"WEREAD_ADD_THOUGHT"})</script>
     <img src="https://cdn.weread.qq.com/pic.png" onerror="evil()" alt="插图" />
     <img src="https://thirdwx.qlogo.cn/mmopen/avatar.png" alt="头像" />
+    <img src="https://wfqqreader-1252317822.image.myqcloud.com/cover/87/38625087/s_38625087.jpg" alt="封面" />
     <img src="https://tracker.thirdparty.example/pixel.gif" alt="追踪像素" />
     <img src="data:image/svg+xml;base64,PHN2Zz4=" />
     <iframe src="https://evil.example"></iframe>
@@ -35,6 +36,11 @@ test("sanitizeChapterHtml decodes entities safely (incl. out-of-range codepoints
   assert.ok(clean.includes('href="#note1"'));
   assert.ok(clean.includes('src="https://cdn.weread.qq.com/pic.png"'));
   assert.ok(clean.includes('src="https://thirdwx.qlogo.cn/mmopen/avatar.png"'));
+  assert.ok(
+    clean.includes(
+      'src="https://wfqqreader-1252317822.image.myqcloud.com/cover/87/38625087/s_38625087.jpg"',
+    ),
+  );
 });
 
 test("sanitizeChapterCss strips nested @media/@supports blocks, scopes idempotently, and blocks UI hijacking", () => {

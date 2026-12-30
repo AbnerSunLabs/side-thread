@@ -42,6 +42,9 @@ export const ALLOWED_WEREAD_IMAGE_DOMAINS = [
   "qpic.cn",
   "gtimg.cn",
   "qlogo.cn",
+  "image.myqcloud.com",
+  "file.myqcloud.com",
+  "myqcloud.com",
 ];
 
 const NAMED_ENTITIES: Record<string, string> = {

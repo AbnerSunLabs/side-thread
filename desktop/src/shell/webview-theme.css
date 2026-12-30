@@ -69,3 +69,64 @@ body[data-vscode-theme-kind="vscode-light"] {
   --vscode-scrollbarSlider-background: rgba(15, 23, 42, 0.18);
   --vscode-scrollbarSlider-hoverBackground: rgba(15, 23, 42, 0.34);
 }
+
+/* ==================== 微信读书 & X 悬浮功能按钮统一升级为苹果液态毛玻璃 ==================== */
+body[data-vscode-theme-kind="vscode-dark"] .ant-float-btn,
+body[data-vscode-theme-kind="vscode-dark"] .ant-float-btn-group > .ant-float-btn,
+body[data-vscode-theme-kind="vscode-dark"] .ant-float-btn-group-wrap .ant-float-btn,
+body[data-vscode-theme-kind="vscode-dark"] .sidethread-float-backtop {
+  background: rgba(34, 38, 48, 0.56) !important;
+  backdrop-filter: blur(22px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(190%) !important;
+  border: 0.5px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36), inset 0 0.5px 0 rgba(255, 255, 255, 0.32) !important;
+  transition: background-color 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease !important;
+}
+
+body[data-vscode-theme-kind="vscode-dark"] .ant-float-btn:hover,
+body[data-vscode-theme-kind="vscode-dark"] .ant-float-btn-group > .ant-float-btn:hover,
+body[data-vscode-theme-kind="vscode-dark"] .ant-float-btn-group-wrap .ant-float-btn:hover,
+body[data-vscode-theme-kind="vscode-dark"] .sidethread-float-backtop:hover {
+  background: rgba(54, 60, 76, 0.72) !important;
+  transform: translateY(-1px);
+}
+
+body[data-vscode-theme-kind="vscode-light"] .ant-float-btn,
+body[data-vscode-theme-kind="vscode-light"] .ant-float-btn-group > .ant-float-btn,
+body[data-vscode-theme-kind="vscode-light"] .ant-float-btn-group-wrap .ant-float-btn,
+body[data-vscode-theme-kind="vscode-light"] .sidethread-float-backtop {
+  background: rgba(255, 255, 255, 0.64) !important;
+  backdrop-filter: blur(22px) saturate(200%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(200%) !important;
+  border: 0.5px solid rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.12), inset 0 0.5px 0 rgba(255, 255, 255, 0.96) !important;
+  transition: background-color 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease !important;
+}
+
+body[data-vscode-theme-kind="vscode-light"] .ant-float-btn:hover,
+body[data-vscode-theme-kind="vscode-light"] .ant-float-btn-group > .ant-float-btn:hover,
+body[data-vscode-theme-kind="vscode-light"] .ant-float-btn-group-wrap .ant-float-btn:hover,
+body[data-vscode-theme-kind="vscode-light"] .sidethread-float-backtop:hover {
+  background: rgba(255, 255, 255, 0.84) !important;
+  transform: translateY(-1px);
+}
+
+.ant-float-btn:active,
+.ant-float-btn-group > .ant-float-btn:active,
+.sidethread-float-backtop:active {
+  transform: scale(0.95) !important;
+}
+
+.ant-float-btn .ant-float-btn-body,
+.ant-float-btn-group > .ant-float-btn .ant-float-btn-body,
+.sidethread-float-backtop .ant-float-btn-body {
+  background: transparent !important;
+}
+
+.ant-float-btn-default .ant-float-btn-icon {
+  color: var(--vscode-foreground) !important;
+}
+
+.ant-float-btn-primary .ant-float-btn-icon {
+  color: var(--vscode-textLink-foreground) !important;
+}

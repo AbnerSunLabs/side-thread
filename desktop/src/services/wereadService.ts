@@ -38,6 +38,7 @@ import {
   parseThoughtRequestId,
 } from "../../../src/core/wereadThoughts";
 import { sanitizeChapterCss, sanitizeChapterHtml } from "./chapterSanitizer";
+import { ALLOWED_WEREAD_IMAGE_DOMAINS } from "../../../src/core/wereadSanitizer";
 
 export interface WebviewMessage {
   command?: string;
@@ -283,9 +284,34 @@ export class WereadDesktopService {
       switch (command) {
         case "WEREAD_GET_SHELF": {
           const result = await client.execute(web_shelf_sync, {});
+          // 将微信读书官方旧版 http:// 封面地址安全升级为 https://，避免被严格 HTTPS CSP 拦截
+          const normalized =
+            result && typeof result === "object" && Array.isArray(result.books)
+              ? {
+                  ...result,
+                  books: result.books.map((book: any) => {
+                    if (book && typeof book.cover === "string" && book.cover.startsWith("http://")) {
+                      try {
+                        const parsed = new URL(book.cover);
+                        const host = parsed.hostname.toLowerCase();
+                        const trusted = ALLOWED_WEREAD_IMAGE_DOMAINS.some(
+                          d => host === d || host.endsWith(`.${d}`),
+                        );
+                        if (trusted) {
+                          parsed.protocol = "https:";
+                          return { ...book, cover: parsed.toString() };
+                        }
+                      } catch {
+                        // 忽略非法 URL
+                      }
+                    }
+                    return book;
+                  }),
+                }
+              : result;
           this.postIfCurrent(epoch, {
             command: "WEREAD_SHELF_DATA",
-            payload: result,
+            payload: normalized,
           });
           break;
         }

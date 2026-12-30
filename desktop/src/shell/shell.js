@@ -8,6 +8,7 @@
     titleNotice: document.getElementById("titleNotice"),
     noticeText: document.getElementById("noticeText"),
     noticeAction: document.getElementById("noticeAction"),
+    btnTheme: document.getElementById("btnTheme"),
     btnPin: document.getElementById("btnPin"),
     btnMore: document.getElementById("btnMore"),
     railWeread: document.getElementById("railWeread"),
@@ -106,6 +107,8 @@
 
     const isLight = snapshot.theme === "light";
     el.html.setAttribute("data-theme", snapshot.theme);
+    el.btnTheme.title = isLight ? "切换深色 (⌘⇧T)" : "切换浅色 (⌘⇧T)";
+    el.btnTheme.setAttribute("aria-label", isLight ? "切换深色" : "切换浅色");
 
     el.glassCapsule.setAttribute("data-active", snapshot.activeApp);
     const isWeread = snapshot.activeApp === "weread";
@@ -172,6 +175,12 @@
     const target = pendingAuthApp || snapshot?.activeApp || "weread";
     hideNotice();
     void setSettingsOpen(true, target);
+  });
+
+  el.btnTheme.addEventListener("click", async () => {
+    if (!snapshot) return;
+    snapshot = await api.setTheme(snapshot.theme === "light" ? "dark" : "light");
+    render();
   });
 
   el.btnPin.addEventListener("click", async () => {
