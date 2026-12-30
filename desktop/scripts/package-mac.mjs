@@ -7,7 +7,6 @@ import { fileURLToPath } from "url";
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopDir = path.resolve(__dirname, "..");
-const repoRoot = path.resolve(desktopDir, "..");
 const releaseDir = path.join(desktopDir, "release");
 const appName = "TouchFish";
 const bundleId = "com.abnersunlabs.touchfish";
@@ -139,11 +138,13 @@ function main() {
       fs.renameSync(oldExec, newExec);
     }
 
-    const logoPng = path.join(repoRoot, "logo.png");
-    if (fs.existsSync(logoPng)) {
-      createIcnsFromPng(logoPng, path.join(resourcesDir, `${appName}.icns`));
-      setPlistKey(plistPath, "CFBundleIconFile", `${appName}.icns`);
+    const iconPng = path.join(desktopDir, "assets", "icon.png");
+    if (!fs.existsSync(iconPng)) {
+      throw new Error(`未找到桌面端图标源文件: ${iconPng}`);
     }
+    fs.rmSync(path.join(resourcesDir, "electron.icns"), { force: true });
+    createIcnsFromPng(iconPng, path.join(resourcesDir, `${appName}.icns`));
+    setPlistKey(plistPath, "CFBundleIconFile", `${appName}.icns`);
 
     setPlistKey(plistPath, "CFBundleName", appName);
     setPlistKey(plistPath, "CFBundleDisplayName", appName);

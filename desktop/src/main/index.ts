@@ -1200,6 +1200,15 @@ class TouchFishDesktopApp {
 
       this.registerProtocol();
       this.registerIpc();
+
+      // 开发态运行时同步将 Dock 图标切为客户端新版图标（打包态由 TouchFish.icns 接管）
+      if (!app.isPackaged && process.platform === "darwin") {
+        const devIconPath = path.resolve(__dirname, "..", "assets", "icon.png");
+        if (fs.existsSync(devIconPath)) {
+          app.dock?.setIcon(devIconPath);
+        }
+      }
+
       this.createMainWindow();
 
       installAppMenu({
