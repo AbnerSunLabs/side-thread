@@ -64,6 +64,19 @@ try {
   }
   fs.renameSync(stagingApp, targetApp);
   movedNewToTarget = true;
+
+  // 刷新 .app 目录修改时间并重新注册 LaunchServices，确保 macOS 启动台/程序坞立即刷新新图标
+  const now = new Date();
+  fs.utimesSync(targetApp, now, now);
+  try {
+    execFileSync(
+      "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
+      ["-f", targetApp],
+      { stdio: "ignore" },
+    );
+  } catch {
+    // lsregister 失败不阻断已完成的安装
+  }
 } catch (error) {
   // 优先恢复旧应用，再独立清理暂存目录，防止清理失败跳过恢复
   let restoredOriginal = false;

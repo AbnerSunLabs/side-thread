@@ -192,7 +192,14 @@ function main() {
       throw new Error("打包产物 BundleIdentifier 校验失败");
     }
 
+    // Electron 预构建包自带 1980-01-01 时间戳，必须刷新 .app 目录与 Info.plist 的修改时间，
+    // 否则 macOS 启动台与程序坞会命中旧图标缓存，继续显示历史旧图标
+    const now = new Date();
+    fs.utimesSync(plistPath, now, now);
+    fs.utimesSync(stagingApp, now, now);
+
     atomicSwapApp(stagingApp, targetApp);
+    fs.utimesSync(targetApp, now, now);
     console.log(
       `[TouchFish] macOS 应用已打包完成: ${targetApp} (Electron ${bundledElectronVersion})`,
     );
