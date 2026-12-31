@@ -1,0 +1,167 @@
+desktop/src/main/secretStore.ts
+  s_5d2a14adb003bc::t_c0e5fc9084c7c5 193
+  s_5d2a14adb003bc::t_6aacc732590f50 272-280,290-301
+  s_5d2a14adb003bc::t_82d44c03b8292b 24,33-48,53,55
+  s_5d2a14adb003bc::t_9c8ca6feb243d4 493-561,563-564,567,569
+  s_5d2a14adb003bc::t_02800e897466cb 249
+  s_5d2a14adb003bc::t_70b129ab12de59 158-180
+  s_5d2a14adb003bc::t_8c9ccac64d602a 6
+  s_5d2a14adb003bc::t_81f81ab4580ca2 236-237
+desktop/test/secretStore.test.ts
+  s_5d2a14adb003bc::t_6bb378ee5a7072 52,134,142
+  s_5d2a14adb003bc::t_fcea87626d81bc 73,75
+  s_5d2a14adb003bc::t_663c0d944bd7e2 121,128
+  s_5d2a14adb003bc::t_51e98c2f0d4c5e 204-252
+desktop/package.json
+  s_5d2a14adb003bc::t_039ece588fdd49 6
+package.json
+  s_5d2a14adb003bc::t_b97c41eed1fa05 2-60
+README.md
+  s_5d2a14adb003bc::t_2482a9b5ac25aa 3,5,7,11,13-15,17,19,21-27,29,31,34-36,41,44,47,49-54,56,58,60,62
+xiaoyuzhou/src/ThemeWrapper.tsx
+  s_5d2a14adb003bc::t_65e11e2d33becc 17,36-48
+desktop/src/main/menu.ts
+  s_5d2a14adb003bc::t_1756fae03bc477 63,65-69,73-79,117
+  s_5d2a14adb003bc::t_2a1822a694b880 12-13
+  s_5d2a14adb003bc::t_39db032f63151d 80,118-120
+  s_5d2a14adb003bc::t_2ef86463faee3c 81
+desktop/src/preload/webview.ts
+  s_5d2a14adb003bc::t_e0a9f66d9273dd 7,10
+  s_5d2a14adb003bc::t_6ebc43a6fd69bc 46-62
+desktop/src/shell/styles.css
+  s_5d2a14adb003bc::t_5078bfc9c6cb64 98
+  s_5d2a14adb003bc::t_bf4f3e9dac95de 118,122,125
+  s_5d2a14adb003bc::t_784df1907ad8ee 160,528-542
+  s_5d2a14adb003bc::t_681281009ff394 159
+  s_5d2a14adb003bc::t_257fbd8e823fd2 126
+  s_5d2a14adb003bc::t_7e56448be218a4 161-162
+  s_5d2a14adb003bc::t_f41b0df1d5dd81 543
+desktop/src/services/xiaoyuzhouService.ts
+  s_5d2a14adb003bc::t_c6093ec058f39c 1-102,108-154,156-215,218-474,491-492,501-503
+  s_5d2a14adb003bc::t_06215065bd72eb 155
+  s_5d2a14adb003bc::t_2c37e06affd241 216-217
+  s_5d2a14adb003bc::t_638ad2721dc5d2 475-490,493-498,508,511,514-516,518-519
+  s_5d2a14adb003bc::t_600547dda5efcb 103-107,507
+  s_5d2a14adb003bc::t_0e02b7c4939905 499-500
+  s_5d2a14adb003bc::t_a3289db9429283 504-506
+  s_5d2a14adb003bc::t_516350f595badc 509-510
+  s_5d2a14adb003bc::t_97d974d1cbb52b 512-513
+  s_5d2a14adb003bc::t_c87e3f77ece7dc 517
+  s_5d2a14adb003bc::t_e679a97d386fa2 520-521
+desktop/src/shell/index.html
+  s_5d2a14adb003bc::t_ec6fba4d97fd55 19
+  s_5d2a14adb003bc::t_4411f56468322f 143-182
+  s_5d2a14adb003bc::t_67da8822b710aa 37-44,52
+  s_5d2a14adb003bc::t_74bb37f2acacad 34-36
+desktop/src/main/index.ts
+  s_5d2a14adb003bc::t_6421639ee97451 627-628
+  s_5d2a14adb003bc::t_86597f3c7fb4e0 1113-1114
+  s_5d2a14adb003bc::t_27f2eff7860599 1232
+  s_5d2a14adb003bc::t_043abf12abe70a 219,222-223
+  s_5d2a14adb003bc::t_487eb9d17bdef3 1324,1328,1382-1385
+  s_5d2a14adb003bc::t_444325f0577af2 43
+  s_5d2a14adb003bc::t_c6492a7c2e60ab 1049-1050
+  s_5d2a14adb003bc::t_e85d0081e1d290 1251
+  s_5d2a14adb003bc::t_fe9b1560cb40d1 322
+  s_5d2a14adb003bc::t_97a1969ebc0487 1127
+  s_5d2a14adb003bc::t_7f62346ce1d9b8 182,185,190-191,194,199,203-208,210
+  s_5d2a14adb003bc::t_33a4f822fb69e9 1334-1337
+  s_5d2a14adb003bc::t_7cd55bb82d34ba 441
+  s_5d2a14adb003bc::t_8c25f32de1f7bb 96-128
+  s_5d2a14adb003bc::t_6b98a4ca981343 394
+  s_5d2a14adb003bc::t_e20664e503740c 424
+  s_5d2a14adb003bc::t_12911d849c8fe5 663
+  s_5d2a14adb003bc::t_e9e1a8f6afdf03 617,620
+  s_5d2a14adb003bc::t_f7377fdf8bb0d7 291-297,301
+  s_5d2a14adb003bc::t_417a993dae30fa 641-644
+  s_5d2a14adb003bc::t_0fa512331cb2d4 358-367,369-375,377
+  s_5d2a14adb003bc::t_157d50287f2c53 530-534,538-539
+  s_5d2a14adb003bc::t_aacecbb30a49f3 670-673
+  s_5d2a14adb003bc::t_28c82f1bfec6b9 807
+  s_5d2a14adb003bc::t_bb82aebbc41d4d 925,928-930
+  s_5d2a14adb003bc::t_bf20f8791b9510 562,569-572
+  s_5d2a14adb003bc::t_d0e0fd0c77b1b4 998-1007,1009-1036,1259,1323,1327,1389
+  s_5d2a14adb003bc::t_2248e390610f23 1008
+  s_5d2a14adb003bc::t_4565a317b55f4b 540
+  s_5d2a14adb003bc::t_6d3f1d9189250c 573
+  s_5d2a14adb003bc::t_42d379ce38f7ef 931
+  s_5d2a14adb003bc::t_fb1eac54f40260 1037-1038
+  s_5d2a14adb003bc::t_81babd3a076c82 1051-1052
+  s_5d2a14adb003bc::t_2a5dbee844957e 1115-1117
+  s_5d2a14adb003bc::t_1ddbfdf996791e 1258
+  s_5d2a14adb003bc::t_047ce225f3f983 1260
+  s_5d2a14adb003bc::t_6555f111072242 1320-1322
+  s_5d2a14adb003bc::t_2d9250b1382f87 1325-1326
+  s_5d2a14adb003bc::t_967a38ee4f05c7 1329-1333
+  s_5d2a14adb003bc::t_95fe8609ce16c3 1338-1340
+  s_5d2a14adb003bc::t_2cf5f6399505d6 1388
+desktop/scripts/build.mjs
+  s_5d2a14adb003bc::t_a8620394a00073 49
+  s_5d2a14adb003bc::t_dba8f247377dc5 76
+  s_5d2a14adb003bc::t_663066e3ba9b4e 29,34-35
+  s_5d2a14adb003bc::t_edb7ece7fdb74b 36
+tsconfig.json
+  s_5d2a14adb003bc::t_998a1b60521741 13
+desktop/src/shell/shell.js
+  s_5d2a14adb003bc::t_bd39bf010d886c 56-57
+  s_5d2a14adb003bc::t_6559ed8b5594cc 189-194
+  s_5d2a14adb003bc::t_d5d06f2e1dc4f9 327-337
+  s_5d2a14adb003bc::t_73c6b7022b2191 31,33-37
+  s_5d2a14adb003bc::t_13329fe07b925b 65-69
+  s_5d2a14adb003bc::t_6f0ab481468cae 125-134
+  s_5d2a14adb003bc::t_2759e56a5e6b4d 95
+  s_5d2a14adb003bc::t_2352dfe7f5f51a 21,24,27
+  s_5d2a14adb003bc::t_a303222b579b75 144-152
+  s_5d2a14adb003bc::t_e9b249f9e68b7b 235-295
+  s_5d2a14adb003bc::t_bcaf2b3b3936b8 15
+desktop/tsconfig.test.json
+  s_5d2a14adb003bc::t_eb36dfade35b6f 15,17-19
+desktop/src/preload/shell.ts
+  s_5d2a14adb003bc::t_454a359c123ddc 15,17
+  s_5d2a14adb003bc::t_803b2a2790c83d 4
+  s_5d2a14adb003bc::t_8939e41f18f94f 56-67
+xiaoyuzhou/src/store/fontSize.ts
+  s_5d2a14adb003bc::t_aee90379006a50 12
+  s_5d2a14adb003bc::t_0d82e2a4234900 37-41
+desktop/test/protocol.test.ts
+  s_5d2a14adb003bc::t_a7ed777c9e8eb2 58,67-71
+.github/copilot-instructions.md
+  s_5d2a14adb003bc::t_e565fa2a24f5c7 1,3,5-13
+xiaoyuzhou/src/App.tsx
+  s_5d2a14adb003bc::t_0bf3f7f0ca742a 147-182
+  s_5d2a14adb003bc::t_8954fd71ec647b 51
+src/api/x.ts
+  s_5d2a14adb003bc::t_d1475265e3d427 9
+  s_5d2a14adb003bc::t_cd444a991887b2 15
+  s_5d2a14adb003bc::t_3cefef0c351562 27
+  s_5d2a14adb003bc::t_89f1490d8124a4 17
+  s_5d2a14adb003bc::t_218a9977d9f40a 13
+  s_5d2a14adb003bc::t_f99724bfe180e9 11
+  s_5d2a14adb003bc::t_77f0fd742a7e0a 30-31,34
+  s_5d2a14adb003bc::t_a9ecef9dcc0311 19
+desktop/test/xiaoyuzhouService.test.ts
+  s_5d2a14adb003bc::t_7e4a941660bed2 8,44,49,73,76-79,109-116,122-126,138-142
+  s_5d2a14adb003bc::t_febaba8898b7ae 1-7,9-43,45-48,50-72,74-75,80-108,117-121,127-137,143
+desktop/src/main/protocol.ts
+  s_5d2a14adb003bc::t_a6dab97c7d912c 18-20,24-26
+desktop/src/services/wereadService.ts
+  s_5d2a14adb003bc::t_6e7c6d51d9e2b5 94
+pnpm-lock.yaml
+  s_5d2a14adb003bc::t_ac2ebed18f8920 2815,3358-3359,3405-3406,4515-4516,4540,4542-4543,4591
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.14",
+  "base_commit_sha": "d6c274e010f49a5e68d81e6d65392eef4950eb79",
+  "prompts": {},
+  "sessions": {
+    "s_5d2a14adb003bc": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "5c6c5e75-bdbb-46d0-a099-3104668afaff",
+        "model": "grok-4.7"
+      },
+      "human_author": "AbnerSun <sunyujiejohn@sina.com>"
+    }
+  }
+}
