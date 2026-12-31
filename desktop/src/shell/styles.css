@@ -290,15 +290,15 @@ html[data-theme="light"] .orb-btn.is-active {
   border: none;
   border-radius: 11px;
   background: transparent;
+  color: var(--fg-muted);
   display: grid;
   place-items: center;
-  opacity: 0.72;
-  transition: opacity 0.18s ease, transform 0.16s var(--spring);
+  transition: color 0.18s ease, transform 0.16s var(--spring);
 }
 
 .rail-btn:hover {
-  opacity: 0.96;
-  transform: scale(1.05);
+  color: var(--fg);
+  transform: scale(1.04);
 }
 
 .rail-btn:active {
@@ -306,21 +306,27 @@ html[data-theme="light"] .orb-btn.is-active {
 }
 
 .rail-btn.active {
-  opacity: 1;
+  color: var(--fg);
 }
 
-.rail-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 6.5px;
-  object-fit: cover;
+.rail-svg {
   display: block;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
   pointer-events: none;
 }
 
-html[data-theme="light"] .rail-icon {
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.16);
+.rail-svg-weread {
+  width: 19px;
+  height: 19px;
+}
+
+.rail-svg-xiaoyuzhou {
+  width: 20px;
+  height: 20px;
+}
+
+.rail-svg-x {
+  width: 16px;
+  height: 16px;
 }
 
 /* ==================== 浮岛画布区（贴合左侧边栏，右侧与底部留 8px 呼吸毛玻璃框） ==================== */
