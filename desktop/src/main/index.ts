@@ -54,7 +54,8 @@ import {
   XIAOYUZHOU_ALLOWED_COMMANDS,
 } from "../shared/allowedCommands";
 
-const TOPBAR_HEIGHT = 48;
+const TOPBAR_HEIGHT = 42;
+const SIDEBAR_WIDTH = 54;
 const CANVAS_INSET = 8;
 const CANVAS_RADIUS = 12;
 const PROTOCOL_SCHEME = "touchfish";
@@ -494,9 +495,9 @@ class TouchFishDesktopApp {
     if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
     const [width, height] = this.mainWindow.getContentSize();
     const bounds = {
-      x: CANVAS_INSET,
+      x: SIDEBAR_WIDTH,
       y: TOPBAR_HEIGHT,
-      width: Math.max(0, width - CANVAS_INSET * 2),
+      width: Math.max(0, width - SIDEBAR_WIDTH - CANVAS_INSET),
       height: Math.max(0, height - TOPBAR_HEIGHT - CANVAS_INSET),
     };
 
@@ -1146,7 +1147,7 @@ class TouchFishDesktopApp {
           }
         : {}),
       titleBarStyle: isMac ? "hiddenInset" : "default",
-      trafficLightPosition: isMac ? { x: 14, y: 17 } : undefined,
+      trafficLightPosition: isMac ? { x: 14, y: 14 } : undefined,
       alwaysOnTop: prefs.alwaysOnTop,
       show: false,
       webPreferences: {

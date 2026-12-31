@@ -13,55 +13,18 @@
   <body>
     <div class="app-shell">
       <header class="titlebar">
-        <!-- 左侧留给 macOS 红黄绿灯，保持对称居中 -->
+        <!-- 左侧留给 macOS 红黄绿灯 -->
         <div class="titlebar-spacer" aria-hidden="true"></div>
 
-        <!-- 中间液态玻璃悬浮胶囊（微信读书 | 小宇宙 | X），消息提示出现时平滑切为灵动玻璃胶囊 -->
+        <!-- 中间留作拖动区与灵动玻璃提示胶囊 -->
         <div class="titlebar-center">
-          <div class="glass-capsule" id="glassCapsule" data-active="weread" role="tablist" aria-label="应用切换">
-            <div class="capsule-thumb" aria-hidden="true"></div>
-            <button
-              type="button"
-              class="capsule-btn active"
-              id="railWeread"
-              data-app="weread"
-              role="tab"
-              aria-selected="true"
-              title="微信读书 (⌘1)"
-            >
-              微信读书
-            </button>
-            <button
-              type="button"
-              class="capsule-btn"
-              id="railXiaoyuzhou"
-              data-app="xiaoyuzhou"
-              role="tab"
-              aria-selected="false"
-              title="小宇宙 (⌘2)"
-            >
-              小宇宙
-            </button>
-            <button
-              type="button"
-              class="capsule-btn"
-              id="railX"
-              data-app="x"
-              role="tab"
-              aria-selected="false"
-              title="X (⌘3)"
-            >
-              X
-            </button>
-          </div>
-
           <div class="titlebar-notice" id="titleNotice" hidden>
             <span class="notice-text" id="noticeText"></span>
             <button type="button" class="notice-action" id="noticeAction" hidden>去登录</button>
           </div>
         </div>
 
-        <!-- 右侧保留 3 颗紧凑液态玻璃圆钮（主题 + 置顶 + 更多菜单），360px 贴边窗零拥挤 -->
+        <!-- 右侧保留 3 颗紧凑液态玻璃圆钮（主题 + 置顶 + 更多菜单） -->
         <div class="titlebar-actions">
           <button
             type="button"
@@ -108,8 +71,59 @@
         </div>
       </header>
 
-      <!-- 浮岛画布区：四周留 8px 毛玻璃呼吸边框，内嵌页面圆角对齐 -->
-      <main class="stage">
+      <div class="workspace">
+        <!-- 左侧纵向应用切换边栏（微信读书 / 小宇宙 / X 官方图标） -->
+        <aside class="sidebar" aria-label="应用导航">
+          <div
+            class="sidebar-rail"
+            id="sidebarRail"
+            data-active="weread"
+            role="tablist"
+            aria-orientation="vertical"
+            aria-label="应用切换"
+          >
+            <div class="rail-thumb" aria-hidden="true"></div>
+            <button
+              type="button"
+              class="rail-btn active"
+              id="railWeread"
+              data-app="weread"
+              role="tab"
+              aria-selected="true"
+              aria-label="微信读书"
+              title="微信读书 (⌘1)"
+            >
+              <img class="rail-icon" src="./icons/weread.png" alt="微信读书" draggable="false" />
+            </button>
+            <button
+              type="button"
+              class="rail-btn"
+              id="railXiaoyuzhou"
+              data-app="xiaoyuzhou"
+              role="tab"
+              aria-selected="false"
+              aria-label="小宇宙"
+              title="小宇宙 (⌘2)"
+            >
+              <img class="rail-icon" src="./icons/xiaoyuzhou.svg" alt="小宇宙" draggable="false" />
+            </button>
+            <button
+              type="button"
+              class="rail-btn"
+              id="railX"
+              data-app="x"
+              role="tab"
+              aria-selected="false"
+              aria-label="X"
+              title="X (⌘3)"
+            >
+              <img class="rail-icon" src="./icons/x.svg" alt="X" draggable="false" />
+            </button>
+          </div>
+        </aside>
+
+        <!-- 浮岛画布区：与左侧边栏与四周毛玻璃留白严丝合缝对齐 -->
+        <main class="stage">
         <div class="canvas-surface">
           <div class="stage-placeholder" id="stagePlaceholder">
             <span class="muted">正在加载内容…</span>
@@ -231,6 +245,7 @@
           </section>
         </div>
       </main>
+      </div>
     </div>
 
     <script src="./shell.js"></script>

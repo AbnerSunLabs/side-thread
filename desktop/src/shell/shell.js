@@ -4,7 +4,7 @@
 
   const el = {
     html: document.documentElement,
-    glassCapsule: document.getElementById("glassCapsule"),
+    sidebarRail: document.getElementById("sidebarRail"),
     titleNotice: document.getElementById("titleNotice"),
     noticeText: document.getElementById("noticeText"),
     noticeAction: document.getElementById("noticeAction"),
@@ -59,7 +59,6 @@
 
   function hideNotice() {
     el.titleNotice.hidden = true;
-    el.glassCapsule.classList.remove("is-suppressed");
     pendingAuthApp = null;
   }
 
@@ -69,7 +68,6 @@
     pendingAuthApp = authApp || null;
     el.noticeAction.hidden = !pendingAuthApp;
     el.titleNotice.hidden = false;
-    el.glassCapsule.classList.add("is-suppressed");
 
     if (noticeTimer) clearTimeout(noticeTimer);
     noticeTimer = setTimeout(hideNotice, authApp ? 6500 : 2600);
@@ -109,7 +107,7 @@
     el.btnTheme.title = isLight ? "切换深色 (⌘⇧T)" : "切换浅色 (⌘⇧T)";
     el.btnTheme.setAttribute("aria-label", isLight ? "切换深色" : "切换浅色");
 
-    el.glassCapsule.setAttribute("data-active", snapshot.activeApp);
+    el.sidebarRail.setAttribute("data-active", snapshot.activeApp);
     const rails = [
       [el.railWeread, "weread"],
       [el.railXiaoyuzhou, "xiaoyuzhou"],
