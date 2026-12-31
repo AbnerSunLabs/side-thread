@@ -138,7 +138,7 @@ export class XDesktopService {
     // 切号后旧请求的报错与鉴权提醒必须同时丢弃，避免污染新账号状态
     if (epoch !== this.sessionEpoch) return;
     if (code === 401 || code === 403) {
-      this.deps.onAuthRequired("X 登录凭据已失效，请重新登录");
+      this.deps.onAuthRequired("X 登录已失效，请重新登录");
     } else if (message) {
       this.deps.notify(`X 请求失败：${sanitizeErrorMessage(message)}`, "error");
     }
@@ -163,11 +163,11 @@ export class XDesktopService {
     const credential = buildXCredentialFromRaw(this.deps.getRawCredential());
     if (!credential) {
       if (epoch === this.sessionEpoch) {
-        this.deps.onAuthRequired("请先登录 X 账号");
+        this.deps.onAuthRequired("请先登录 X");
       }
       this.postReply(epoch, {
         command: this.replyCommandFor(command),
-        payload: { ok: 0, msg: "请先在账号设置中登录 X" },
+        payload: { ok: 0, msg: "请先在设置中登录 X" },
         uuid,
       });
       return;
@@ -261,7 +261,7 @@ export class XDesktopService {
           if (!userId) {
             this.postReply(epoch, {
               command: "SENDUSERBYNAME",
-              payload: { ok: 0, msg: "未在 Cookie 中找到有效的用户标识，请重新登录" },
+              payload: { ok: 0, msg: "登录信息不完整，请重新登录" },
               uuid,
             });
             break;
@@ -798,7 +798,7 @@ export class XDesktopService {
 
         default: {
           this.postReply(epoch, {
-            payload: { ok: 0, msg: `X 模块暂不支持 ${command} 操作` },
+            payload: { ok: 0, msg: "当前暂不支持该操作" },
             uuid,
           });
           break;

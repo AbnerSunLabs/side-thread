@@ -268,12 +268,12 @@ export class WereadDesktopService {
       !command.startsWith("WEREAD_READ_")
     ) {
       if (epoch === this.sessionEpoch) {
-        this.deps.onAuthRequired("请先登录微信读书账号");
+        this.deps.onAuthRequired("请先登录微信读书");
       }
       this.postIfCurrent(epoch, {
         command: "WEREAD_ERROR",
         payload: {
-          message: "请先在左上角或账号设置中登录微信读书",
+          message: "请先在设置中登录微信读书",
           command,
           requestId: parseThoughtRequestId(payload),
         },

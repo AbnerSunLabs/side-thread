@@ -25,7 +25,7 @@ export function installAppMenu(actions: MenuActions) {
               { role: "about" as const, label: "关于 TouchFish" },
               { type: "separator" as const },
               {
-                label: "账号与偏好设置…",
+                label: "设置…",
                 accelerator: "CmdOrCtrl+,",
                 click: () => actions.openSettings(),
               },
@@ -85,12 +85,12 @@ export function installAppMenu(actions: MenuActions) {
           click: () => actions.toggleTheme(),
         },
         {
-          label: "窗口置顶开关",
+          label: "窗口置顶",
           accelerator: "CmdOrCtrl+Shift+P",
           click: () => actions.toggleAlwaysOnTop(),
         },
         {
-          label: "刷新当前页面",
+          label: "刷新",
           accelerator: "CmdOrCtrl+R",
           click: () => actions.reloadActive(),
         },
@@ -124,7 +124,7 @@ export function installAppMenu(actions: MenuActions) {
         },
         { type: "separator" },
         {
-          label: "打开账号管理",
+          label: "管理账号…",
           click: () => actions.openSettings(),
         },
       ],

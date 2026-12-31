@@ -21,7 +21,7 @@ const LoginModal: React.FC<LoginModalProps> = ({ open, onClose }) => {
 
   const handleSendCode = async () => {
     if (!phoneNumber || phoneNumber.length !== 11) {
-      message.error("请输入有效的11位手机号");
+      message.error("请输入正确的 11 位手机号");
       return;
     }
 
@@ -31,7 +31,7 @@ const LoginModal: React.FC<LoginModalProps> = ({ open, onClose }) => {
         phoneNumber
       });
       if (result.code === 0) {
-        message.success("验证码发送成功");
+        message.success("验证码已发送");
         setCountdown(60);
         const timer = setInterval(() => {
           setCountdown((prev) => {
@@ -43,10 +43,10 @@ const LoginModal: React.FC<LoginModalProps> = ({ open, onClose }) => {
           });
         }, 1000);
       } else {
-        message.error("发送失败, 请尝试其他方式");
+        message.error("验证码发送失败，请稍后重试");
       }
     } catch {
-      message.error("发送失败");
+      message.error("验证码发送失败，请稍后重试");
     } finally {
       setIsSending(false);
     }
@@ -54,7 +54,7 @@ const LoginModal: React.FC<LoginModalProps> = ({ open, onClose }) => {
 
   const handleLogin = async () => {
     if (!phoneNumber || !code) {
-      message.error("请填写手机号和验证码");
+      message.error("请输入手机号和验证码");
       return;
     }
 
@@ -76,10 +76,10 @@ const LoginModal: React.FC<LoginModalProps> = ({ open, onClose }) => {
         message.success("登录成功");
         onClose();
       } else {
-        message.error("填写验证码错误或过期");
+        message.error("验证码不正确或已过期，请重新获取");
       }
     } catch {
-      message.error("登录异常");
+      message.error("登录失败，请稍后重试");
     } finally {
       setIsLoggingIn(false);
     }
@@ -102,7 +102,7 @@ const LoginModal: React.FC<LoginModalProps> = ({ open, onClose }) => {
          <div style={{ marginBottom: 16 }}>
            <Input
              prefix={<MobileOutlined style={{ color: "rgba(0,0,0,.25)" }} />}
-             placeholder="请输入11位手机号码"
+             placeholder="请输入 11 位手机号"
              value={phoneNumber}
              onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, "").slice(0, 11))}
              size="large"
@@ -133,17 +133,12 @@ const LoginModal: React.FC<LoginModalProps> = ({ open, onClose }) => {
            loading={isLoggingIn}
            disabled={!phoneNumber || code.length < 4}
          >
-           一键登录
+           登录
          </Button>
       </div>
 
       <div className="login-tips">
-        <p>登录说明：</p>
-        <ul>
-          <li>使用小宇宙绑定的手机号登录。</li>
-          <li>将通过短信发送一个6位数或4位数的验证码。</li>
-          <li>只有登录后才能获取完整的体验。</li>
-        </ul>
+        <p>请使用已绑定小宇宙的手机号登录，以同步订阅与收听记录。</p>
       </div>
     </Modal>
   );

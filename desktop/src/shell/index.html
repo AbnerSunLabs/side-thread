@@ -95,8 +95,8 @@
             type="button"
             class="orb-btn"
             id="btnMore"
-            title="更多操作与账号设置 (⌘,)"
-            aria-label="更多操作与账号设置"
+            title="更多操作（设置 ⌘,）"
+            aria-label="更多操作"
             aria-pressed="false"
           >
             <svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
@@ -115,10 +115,10 @@
             <span class="muted">正在加载内容…</span>
           </div>
 
-          <!-- 账号与偏好设置 Sheet（打开时隐藏 WebContentsView，原生苹果分组列表） -->
+          <!-- 设置面板（打开时隐藏 WebContentsView，原生苹果分组列表） -->
           <section class="settings-panel" id="settingsPanel" hidden>
             <div class="settings-header">
-              <h2>账号与偏好设置</h2>
+              <h2>设置</h2>
               <button type="button" class="btn btn-primary btn-sm" id="btnCloseSettings">完成</button>
             </div>
 
@@ -130,7 +130,7 @@
                     <div class="card-head">
                       <div>
                         <div class="card-title">微信读书</div>
-                        <div class="card-desc">书架、章节阅读、划线想法与阅读时长</div>
+                        <div class="card-desc">书架、阅读、划线想法与阅读时长</div>
                       </div>
                       <span class="badge" id="badgeWeread">未登录</span>
                     </div>
@@ -144,7 +144,7 @@
                     <div class="card-head">
                       <div>
                         <div class="card-title">小宇宙</div>
-                        <div class="card-desc">发现、订阅、收件箱、榜单与播客播放</div>
+                        <div class="card-desc">发现、订阅、收件箱、榜单与播客</div>
                       </div>
                       <span class="badge" id="badgeXiaoyuzhou">未登录</span>
                     </div>
@@ -161,7 +161,7 @@
                           inputmode="numeric"
                           maxlength="11"
                           autocomplete="tel"
-                          placeholder="11 位手机号"
+                          placeholder="请输入 11 位手机号"
                         />
                         <button type="button" class="btn btn-subtle btn-sm" id="btnSendXyzCode">获取验证码</button>
                       </div>
@@ -172,7 +172,7 @@
                         inputmode="numeric"
                         maxlength="6"
                         autocomplete="one-time-code"
-                        placeholder="6 位验证码"
+                        placeholder="请输入 6 位验证码"
                       />
                       <div class="manual-actions">
                         <button type="submit" class="btn btn-primary btn-sm" id="btnSubmitXyzLogin">登录</button>
@@ -184,31 +184,31 @@
                     <div class="card-head">
                       <div>
                         <div class="card-title">X</div>
-                        <div class="card-desc">时间线、搜索、发帖传图、互动与翻译</div>
+                        <div class="card-desc">时间线、搜索、发帖、互动与翻译</div>
                       </div>
                       <span class="badge" id="badgeX">未登录</span>
                     </div>
                     <div class="card-actions">
                       <button type="button" class="btn btn-primary" id="btnLoginX">网页登录</button>
-                      <button type="button" class="btn btn-subtle" id="btnToggleManualX">粘贴 cURL / 凭据</button>
+                      <button type="button" class="btn btn-subtle" id="btnToggleManualX">手动导入</button>
                       <button type="button" class="btn btn-danger-ghost" id="btnLogoutX" hidden>退出登录</button>
                     </div>
                     <form class="manual-form" id="formManualX" hidden>
-                      <label class="field-label" for="inputXCookie">X Cookie（或直接粘贴浏览器「复制为 cURL」）</label>
+                      <label class="field-label" for="inputXCookie">Cookie 或 cURL 命令</label>
                       <textarea
                         id="inputXCookie"
                         rows="3"
-                        placeholder="粘贴包含 auth_token 与 ct0 的 Cookie，或直接粘贴浏览器复制的 cURL 命令…"
+                        placeholder="粘贴含 auth_token 和 ct0 的 Cookie，或浏览器「复制为 cURL」的内容"
                       ></textarea>
-                      <label class="field-label" for="inputXAuth">X Authorization（粘贴 cURL 时可留空）</label>
+                      <label class="field-label" for="inputXAuth">Authorization（粘贴 cURL 时可留空）</label>
                       <input
                         id="inputXAuth"
                         type="password"
                         autocomplete="off"
-                        placeholder="Bearer AAAA...（可不带 Bearer 前缀）"
+                        placeholder="Bearer AAAA…（可省略 Bearer 前缀）"
                       />
                       <div class="manual-actions">
-                        <button type="submit" class="btn btn-primary btn-sm">保存凭据</button>
+                        <button type="submit" class="btn btn-primary btn-sm">保存并登录</button>
                       </div>
                     </form>
                   </div>
@@ -241,9 +241,9 @@
                     </div>
                   </div>
                   <div class="pref-row">
-                    <span>窗口始终置顶</span>
+                    <span>窗口置顶</span>
                     <label class="switch">
-                      <input type="checkbox" id="prefAlwaysOnTop" aria-label="窗口始终置顶" />
+                      <input type="checkbox" id="prefAlwaysOnTop" aria-label="窗口置顶" />
                       <span class="switch-slider"></span>
                     </label>
                   </div>
@@ -251,8 +251,7 @@
               </div>
 
               <p class="security-note">
-                账号凭据仅通过 macOS 系统钥匙串加密保存，不写入明文文件。按 Esc 或点「完成」返回内容。
-                <span id="versionLabel"></span>
+                登录信息仅安全保存在 macOS 钥匙串中。按 Esc 或点「完成」返回<span id="versionLabel"></span>
               </p>
             </div>
           </section>

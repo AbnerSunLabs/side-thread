@@ -87,7 +87,7 @@ test("DesktopStore refuses plaintext save when unavailable, blocks zero-byte/cor
     const unavailStore = new DesktopStore(dir, createTestCipher(false));
     assert.throws(
       () => unavailStore.setWereadCookie("wr_vid=1; wr_skey=abc"),
-      /钥匙串加密不可用/,
+      /系统钥匙串暂不可用/,
     );
     assert.equal(fs.existsSync(path.join(dir, "credentials.enc")), false);
 
@@ -97,7 +97,7 @@ test("DesktopStore refuses plaintext save when unavailable, blocks zero-byte/cor
     assert.equal(zeroStore.hasCredentialLoadError(), true);
     assert.throws(
       () => zeroStore.setWereadCookie("wr_vid=1; wr_skey=abc"),
-      /避免覆盖其他账号/,
+      /避免影响其他账号/,
     );
     fs.rmSync(path.join(dir, "credentials.enc"), { force: true });
 

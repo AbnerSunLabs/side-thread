@@ -207,7 +207,7 @@ export async function openWereadLoginWindow(
       } catch {
         await finish({
           ok: false,
-          error: "保存微信读书凭据失败，请确认系统钥匙串可用后重试",
+          error: "无法保存微信读书登录信息，请检查系统钥匙串权限后重试",
         });
       } finally {
         checking = false;
@@ -342,7 +342,7 @@ export async function openXLoginWindow(
       } catch {
         await finish({
           ok: false,
-          error: "保存 X 凭据失败，请确认系统钥匙串可用后重试",
+          error: "无法保存 X 登录信息，请检查系统钥匙串权限后重试",
         });
       } finally {
         checking = false;

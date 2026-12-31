@@ -135,7 +135,7 @@
 
     el.btnPin.classList.toggle("is-active", snapshot.alwaysOnTop);
     el.btnPin.setAttribute("aria-pressed", String(snapshot.alwaysOnTop));
-    el.btnPin.title = snapshot.alwaysOnTop ? "已置顶，点击取消 (⌘⇧P)" : "窗口置顶 (⌘⇧P)";
+    el.btnPin.title = snapshot.alwaysOnTop ? "取消置顶 (⌘⇧P)" : "窗口置顶 (⌘⇧P)";
 
     el.badgeWeread.textContent = snapshot.auth.weread ? "已登录" : "未登录";
     el.badgeWeread.classList.toggle("online", snapshot.auth.weread);
@@ -161,7 +161,7 @@
     el.prefFontDec.disabled = snapshot.fontSize <= 12;
     el.prefFontInc.disabled = snapshot.fontSize >= 24;
     el.prefAlwaysOnTop.checked = snapshot.alwaysOnTop;
-    el.versionLabel.textContent = snapshot.appVersion ? `版本 v${snapshot.appVersion}` : "";
+    el.versionLabel.textContent = snapshot.appVersion ? ` · v${snapshot.appVersion}` : "";
   }
 
   async function runLogin(target) {
@@ -241,14 +241,14 @@
     const phone = el.inputXyzPhone.value.replace(/\D/g, "").slice(0, 11);
     el.inputXyzPhone.value = phone;
     if (phone.length !== 11) {
-      showNotice("请输入有效的 11 位手机号", "error");
+      showNotice("请输入正确的 11 位手机号", "error");
       return;
     }
     el.btnSendXyzCode.disabled = true;
     try {
       const res = await api.sendXiaoyuzhouCode(phone);
       if (!res.ok) {
-        showNotice(res.error || "验证码发送失败", "error");
+        showNotice(res.error || "验证码发送失败，请稍后重试", "error");
         el.btnSendXyzCode.disabled = false;
         return;
       }
@@ -269,7 +269,7 @@
       }, 1000);
     } catch {
       el.btnSendXyzCode.disabled = false;
-      showNotice("验证码发送失败", "error");
+      showNotice("验证码发送失败，请稍后重试", "error");
     }
   });
 
@@ -316,7 +316,7 @@
   el.btnLogoutWeread.addEventListener("click", async () => {
     const res = await api.clearAuth("weread");
     if (!res.ok) {
-      showNotice(res.error || "清除登录状态失败", "error");
+      showNotice(res.error || "退出登录失败", "error");
       return;
     }
     clearManualInputs("weread");
@@ -327,7 +327,7 @@
   el.btnLogoutXiaoyuzhou.addEventListener("click", async () => {
     const res = await api.clearAuth("xiaoyuzhou");
     if (!res.ok) {
-      showNotice(res.error || "清除登录状态失败", "error");
+      showNotice(res.error || "退出登录失败", "error");
       return;
     }
     clearManualInputs("xiaoyuzhou");
@@ -338,7 +338,7 @@
   el.btnLogoutX.addEventListener("click", async () => {
     const res = await api.clearAuth("x");
     if (!res.ok) {
-      showNotice(res.error || "清除登录状态失败", "error");
+      showNotice(res.error || "退出登录失败", "error");
       return;
     }
     clearManualInputs("x");

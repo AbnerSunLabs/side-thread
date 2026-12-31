@@ -219,8 +219,8 @@ class TouchFishDesktopApp {
     const label = appLabel(target);
     const isActive =
       this.store.getPreferences().activeApp === target && !this.modalOpen;
-    const hint = isActive ? "请按 ⌘R 刷新" : `请切换到${label}后按 ⌘R 刷新`;
-    this.notifyShell(`${label}${actionLabel}，但页面刷新失败，${hint}`, "error");
+    const hint = isActive ? "请按 ⌘R 手动刷新" : `请切换到${label}后按 ⌘R 手动刷新`;
+    this.notifyShell(`${label}${actionLabel}，页面未自动刷新，${hint}`, "error");
   }
 
   private get distRoot(): string {
@@ -360,7 +360,7 @@ class TouchFishDesktopApp {
       apply();
       void this.reloadViewWithFreshEpoch(target, nextEpoch).then(status => {
         if (status === "failed" && this.viewAuthEpoch[target] === nextEpoch) {
-          this.notifyReloadFailed(target, "凭据已恢复");
+          this.notifyReloadFailed(target, "登录状态已恢复");
         }
       });
     };
@@ -858,7 +858,7 @@ class TouchFishDesktopApp {
       // 使用 macOS 原生毛玻璃弹出菜单，天然浮于 WebContentsView 之上且零遮挡
       const quickMenu = Menu.buildFromTemplate([
         {
-          label: "刷新当前页面",
+          label: "刷新",
           accelerator: "CmdOrCtrl+R",
           click: () => {
             this.reloadActiveView();
@@ -896,7 +896,7 @@ class TouchFishDesktopApp {
           click: () => this.setFontSize(prefs.fontSize - 1),
         },
         {
-          label: "窗口始终置顶",
+          label: "窗口置顶",
           type: "checkbox",
           checked: prefs.alwaysOnTop,
           click: (item) => {
@@ -906,7 +906,7 @@ class TouchFishDesktopApp {
         },
         { type: "separator" },
         {
-          label: "账号与完整偏好…",
+          label: "设置…",
           accelerator: "CmdOrCtrl+,",
           click: () => {
             this.mainWindow?.webContents.send("touchfish:shell:open-settings");
@@ -975,9 +975,9 @@ class TouchFishDesktopApp {
         this.viewAuthEpoch.x -= 1;
         this.viewAuthorized.x = prevAuthorized;
         const msg =
-          error instanceof Error && /钥匙串|覆盖/.test(error.message)
+          error instanceof Error && /钥匙串|影响其他账号/.test(error.message)
             ? error.message
-            : "保存 X 凭据失败，请确认系统钥匙串可用";
+            : "无法保存 X 登录信息，请检查系统钥匙串权限后重试";
         return { ok: false, error: msg };
       }
 
@@ -988,9 +988,9 @@ class TouchFishDesktopApp {
       this.broadcastSnapshot();
       const status = await this.reloadViewWithFreshEpoch("x", nextEpoch);
       if (status === "ok" && this.viewAuthEpoch.x === nextEpoch) {
-        this.notifyShell("X 凭据已加密保存");
+        this.notifyShell("X 登录成功");
       } else if (status === "failed" && this.viewAuthEpoch.x === nextEpoch) {
-        this.notifyReloadFailed("x", "凭据已加密保存");
+        this.notifyReloadFailed("x", "登录信息已保存");
       }
       return { ok: true };
     });
@@ -999,14 +999,14 @@ class TouchFishDesktopApp {
       this.assertShellSender(event);
       const phone = typeof phoneNumber === "string" ? phoneNumber.trim() : "";
       if (!/^\d{11}$/.test(phone)) {
-        return { ok: false, error: "请输入有效的 11 位手机号" };
+        return { ok: false, error: "请输入正确的 11 位手机号" };
       }
       try {
         const result = await this.xiaoyuzhouService.sendSmsCode(phone);
         if (result.code === 0) return { ok: true };
-        return { ok: false, error: result.message || "验证码发送失败" };
+        return { ok: false, error: result.message || "验证码发送失败，请稍后重试" };
       } catch {
-        return { ok: false, error: "验证码发送失败" };
+        return { ok: false, error: "验证码发送失败，请稍后重试" };
       }
     });
 
@@ -1016,7 +1016,7 @@ class TouchFishDesktopApp {
       const phone = typeof record.phoneNumber === "string" ? record.phoneNumber.trim() : "";
       const verifyCode = typeof record.verifyCode === "string" ? record.verifyCode.trim() : "";
       if (!/^\d{11}$/.test(phone)) {
-        return { ok: false, error: "请输入有效的 11 位手机号" };
+        return { ok: false, error: "请输入正确的 11 位手机号" };
       }
       if (!/^\d{4,6}$/.test(verifyCode)) {
         return { ok: false, error: "请输入短信验证码" };
@@ -1030,9 +1030,9 @@ class TouchFishDesktopApp {
           this.notifyShell("小宇宙登录成功");
           return { ok: true, snapshot: this.getSnapshot() };
         }
-        return { ok: false, error: result.message || "验证码错误或已过期" };
+        return { ok: false, error: result.message || "验证码不正确或已过期，请重新获取" };
       } catch {
-        return { ok: false, error: "小宇宙登录失败，请稍后重试" };
+        return { ok: false, error: "登录失败，请稍后重试" };
       }
     });
 
@@ -1065,7 +1065,7 @@ class TouchFishDesktopApp {
         this.viewAuthorized[target] = prevAuthorized;
         return {
           ok: false,
-          error: "清除账号凭据失败，请确认系统钥匙串可用后重试",
+          error: "退出登录失败，请检查系统钥匙串权限后重试",
         };
       }
 
@@ -1084,9 +1084,9 @@ class TouchFishDesktopApp {
       const status = await this.reloadViewWithFreshEpoch(target, nextEpoch);
       const label = appLabel(target);
       if (status === "ok" && this.viewAuthEpoch[target] === nextEpoch) {
-        this.notifyShell(`已清除${label}登录状态`);
+        this.notifyShell(`已退出${label}`);
       } else if (status === "failed" && this.viewAuthEpoch[target] === nextEpoch) {
-        this.notifyReloadFailed(target, "登录状态已清除");
+        this.notifyReloadFailed(target, "已退出登录");
       }
 
       return { ok: true, snapshot: this.getSnapshot() };
@@ -1120,7 +1120,7 @@ class TouchFishDesktopApp {
       if (message.command === "TOGGLE_SHOW_IMG") {
         const next = Boolean(message.payload);
         this.store.updatePreferences({ showImg: next });
-        this.notifyShell(`图片已设置为${next ? "显示" : "隐藏"}`);
+        this.notifyShell(next ? "已显示图片" : "已隐藏图片");
         this.broadcastSnapshot();
         return;
       }
@@ -1348,7 +1348,7 @@ class TouchFishDesktopApp {
           await this.syncSystemProxy();
           const savedName = await downloadXImageWithSaveDialog(this.mainWindow, opts);
           if (savedName) {
-            this.notifyShell(`X 图片已保存：${savedName}`);
+            this.notifyShell(`图片已保存：${savedName}`);
           }
         },
       });
@@ -1390,7 +1390,7 @@ class TouchFishDesktopApp {
       });
 
       if (this.store.hasCredentialLoadError()) {
-        this.notifyShell("无法解密已有账号凭据，请检查系统钥匙串授权", "error");
+        this.notifyShell("无法读取登录信息，请检查钥匙串权限", "error");
       }
 
       app.on("activate", () => {

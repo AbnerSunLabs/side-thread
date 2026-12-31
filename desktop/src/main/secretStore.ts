@@ -380,7 +380,7 @@ export class DesktopStore {
 
   private commitCredentials(mutator: (draft: StoredCredentials) => void) {
     if (!this.cipher.isAvailable()) {
-      throw new Error("系统钥匙串加密不可用，已拒绝明文保存账号凭据");
+      throw new Error("系统钥匙串暂不可用，为保护账号安全，登录信息未保存");
     }
 
     // 若启动时读取失败，先无副作用地重读到局部变量；仍失败则中止，且绝不在写盘前修改内存
@@ -388,7 +388,7 @@ export class DesktopStore {
     if (this.credsLoadFailed) {
       const recovered = this.readCredentialsFromDisk();
       if (!recovered.ok) {
-        throw new Error("无法读取原有加密凭据，为避免覆盖其他账号已中止保存");
+        throw new Error("无法读取已有登录信息，为避免影响其他账号，本次保存已取消");
       }
       baseCreds = recovered.creds;
     }
