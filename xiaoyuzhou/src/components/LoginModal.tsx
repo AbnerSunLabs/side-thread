@@ -163,7 +163,8 @@ const LoginModal: React.FC<LoginModalProps> = ({ open, onClose }) => {
     setIsOpeningWebLogin(true);
     setWebError("");
     try {
-      const result = await request<any>("XIAOYUZHOU_OPEN_WEB_LOGIN", {});
+      // 官方登录页包含滑块与短信输入流程，预留 5 分钟等待窗口避免 30s 误报超时
+      const result = await request<any>("XIAOYUZHOU_OPEN_WEB_LOGIN", {}, 5 * 60 * 1000);
       if (result?.code === 0) {
         messageApi.success("小宇宙登录成功");
         onClose();

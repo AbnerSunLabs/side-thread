@@ -1,10 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import * as fs from "fs";
+import * as path from "path";
 import {
   XiaoyuzhouDesktopService,
   type XiaoyuzhouAuthSnapshot,
 } from "../src/services/xiaoyuzhouService";
 import { sanitizeErrorMessage, type WebviewMessage } from "../src/services/wereadService";
+import {
+  ALL_WEBVIEW_COMMANDS,
+  XIAOYUZHOU_ALLOWED_COMMANDS,
+} from "../src/shared/allowedCommands";
 import { setGlobalCredential } from "../../src/api/xiaoyuzhou";
 
 function createMemoryAuth(initial?: XiaoyuzhouAuthSnapshot) {
@@ -195,4 +201,36 @@ test("XiaoyuzhouDesktopService QR login commits tokens in main process without l
   await service.handleMessage({ command: "XIAOYUZHOU_OPEN_WEB_LOGIN", uuid: "web-login" });
   assert.equal(webLoginOpened, 1);
   assert.equal(replies.find((item) => item.uuid === "web-login")?.payload.code, 0);
+});
+
+test("every XIAOYUZHOU_* command sent by xiaoyuzhou webview is allowlisted in both preload and main", () => {
+  const srcDir = path.resolve(__dirname, "../../../../xiaoyuzhou/src");
+  const sentCommands = new Set<string>();
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (/\.(ts|tsx)$/.test(entry.name)) {
+        const content = fs.readFileSync(full, "utf-8");
+        for (const match of content.matchAll(
+          /(?:request(?:<[^>]+>)?\s*\(\s*|command\s*:\s*)["'](XIAOYUZHOU_[A-Z0-9_]+)["']/g,
+        )) {
+          sentCommands.add(match[1]);
+        }
+      }
+    }
+  };
+  walk(srcDir);
+  assert.ok(sentCommands.size > 0, "should detect xiaoyuzhou webview commands");
+  for (const cmd of sentCommands) {
+    assert.ok(
+      XIAOYUZHOU_ALLOWED_COMMANDS.has(cmd),
+      `missing ${cmd} in XIAOYUZHOU_ALLOWED_COMMANDS`,
+    );
+    assert.ok(
+      ALL_WEBVIEW_COMMANDS.has(cmd),
+      `missing ${cmd} in ALL_WEBVIEW_COMMANDS (preload allowlist)`,
+    );
+  }
 });
