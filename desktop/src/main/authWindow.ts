@@ -57,6 +57,27 @@ export function hasRequiredXCookies(cookies: Pick<Cookie, "name" | "value">[]): 
   return hasAuthToken && hasCt0;
 }
 
+export function extractXiaoyuzhouTokensFromCookies(
+  cookies: Pick<Cookie, "name" | "value">[],
+): { accessToken: string; refreshToken: string } | null {
+  const accessToken =
+    cookies.find(c => c.name === "x-jike-access-token" && Boolean(c.value))?.value || "";
+  const refreshToken =
+    cookies.find(c => c.name === "x-jike-refresh-token" && Boolean(c.value))?.value || "";
+  if (!accessToken || !refreshToken) return null;
+  const decode = (v: string) => {
+    try {
+      return decodeURIComponent(v).trim();
+    } catch {
+      return v.trim();
+    }
+  };
+  return {
+    accessToken: decode(accessToken),
+    refreshToken: decode(refreshToken),
+  };
+}
+
 function buildStandardChromeUserAgent(rawUa: string): string {
   // 去掉 Electron/TouchFish 标识，避免 X 与 Google 登录页误判为不安全内嵌浏览器
   return rawUa
@@ -401,5 +422,185 @@ export async function openXLoginWindow(
         error: "X 登录页加载失败，请检查网络或代理后重试",
       });
     });
+  });
+}
+
+/**
+ * 内置小宇宙官方统一身份认证登录窗：同时支持扫码登录与带官方安全校验的手机号短信登录。
+ * 捕获 .xiaoyuzhoufm.com 域下或 web-api 响应头中的双 Token 后自动保存并关闭。
+ */
+export async function openXiaoyuzhouLoginWindow(
+  options: LoginWindowOptions,
+  onCaptured: (credential: {
+    accessToken: string;
+    refreshToken: string;
+  }) => boolean | Promise<boolean>,
+): Promise<LoginResult> {
+  const partition = `touchfish-login-xiaoyuzhou-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const loginSession = session.fromPartition(partition, { cache: false });
+  lockDownLoginSession(loginSession);
+
+  return new Promise<LoginResult>((resolve) => {
+    let settled = false;
+    let checking = false;
+    let recheckPending = false;
+    let closingByUser = false;
+    let headerAccessToken = "";
+    let headerRefreshToken = "";
+
+    const finish = async (result: LoginResult) => {
+      if (settled) return;
+      settled = true;
+      try {
+        loginSession.webRequest.onHeadersReceived(null);
+        await loginSession.clearStorageData();
+      } catch {
+        // 清理临时会话失败不影响流程
+      }
+      if (!win.isDestroyed()) {
+        win.close();
+      }
+      options.onWindowClosed?.();
+      resolve(result);
+    };
+
+    const win = new BrowserWindow({
+      width: 460,
+      height: 660,
+      parent: options.parent || undefined,
+      modal: false,
+      title: "登录小宇宙 — TouchFish",
+      autoHideMenuBar: true,
+      webPreferences: {
+        session: loginSession,
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+        devTools: false,
+      },
+    });
+    options.onWindowCreated?.(win);
+
+    const allowedMainHosts = [
+      "accounts.xiaoyuzhoufm.com",
+      "www.xiaoyuzhoufm.com",
+      "xiaoyuzhoufm.com",
+      "podcaster.xiaoyuzhoufm.com",
+      "open.weixin.qq.com",
+    ];
+    const allowedFrameHosts = [
+      ...allowedMainHosts,
+      "*.xiaoyuzhoufm.com",
+      "*.alicdn.com",
+      "*.aliyuncs.com",
+      "*.aliyun.com",
+      "res.wx.qq.com",
+      "lp.open.weixin.qq.com",
+    ];
+    attachNavigationGuards(win, allowedMainHosts, allowedFrameHosts);
+
+    const tryCapture = async () => {
+      if (settled || closingByUser || win.isDestroyed()) return;
+      if (checking) {
+        recheckPending = true;
+        return;
+      }
+      checking = true;
+      try {
+        let tokens =
+          headerAccessToken && headerRefreshToken
+            ? { accessToken: headerAccessToken, refreshToken: headerRefreshToken }
+            : null;
+
+        if (!tokens) {
+          const cookies = await loginSession.cookies.get({ domain: "xiaoyuzhoufm.com" });
+          if (settled || closingByUser || win.isDestroyed()) return;
+          tokens = extractXiaoyuzhouTokensFromCookies(cookies);
+        }
+
+        if (tokens && tokens.accessToken && tokens.refreshToken) {
+          const committed = await onCaptured(tokens);
+          if (committed) {
+            await finish({ ok: true });
+          } else {
+            await finish({ ok: false, canceled: true });
+          }
+        }
+      } catch {
+        await finish({
+          ok: false,
+          error: "无法保存小宇宙登录信息，请检查系统钥匙串权限后重试",
+        });
+      } finally {
+        checking = false;
+        if (recheckPending && !settled && !closingByUser && !win.isDestroyed()) {
+          recheckPending = false;
+          void tryCapture();
+        }
+      }
+    };
+
+    loginSession.webRequest.onHeadersReceived(
+      {
+        urls: [
+          "https://web-api.xiaoyuzhoufm.com/*",
+          "https://api.xiaoyuzhoufm.com/*",
+        ],
+      },
+      (details, callback) => {
+        const headers = details.responseHeaders || {};
+        for (const [key, values] of Object.entries(headers)) {
+          const lower = key.toLowerCase();
+          const first = Array.isArray(values) ? values[0] || "" : "";
+          if (lower === "x-jike-access-token" && first) {
+            headerAccessToken = first.trim();
+          } else if (lower === "x-jike-refresh-token" && first) {
+            headerRefreshToken = first.trim();
+          }
+        }
+        if (headerAccessToken && headerRefreshToken) {
+          void tryCapture();
+        }
+        callback({ responseHeaders: details.responseHeaders });
+      },
+    );
+
+    loginSession.cookies.on("changed", () => {
+      void tryCapture();
+    });
+
+    win.webContents.on("did-finish-load", () => {
+      void tryCapture();
+    });
+
+    win.webContents.on("did-fail-load", (_event, errorCode, _desc, _url, isMainFrame) => {
+      if (settled || closingByUser || win.isDestroyed()) return;
+      if (isMainFrame && errorCode !== -3) {
+        void finish({
+          ok: false,
+          error: "小宇宙登录页加载失败，请检查网络后重试",
+        });
+      }
+    });
+
+    win.on("close", () => {
+      closingByUser = true;
+    });
+
+    win.on("closed", () => {
+      void finish({ ok: false, canceled: true });
+    });
+
+    win
+      .loadURL(
+        "https://accounts.xiaoyuzhoufm.com/login?clientId=xyz-web&redirectURL=https%3A%2F%2Fwww.xiaoyuzhoufm.com%2F",
+      )
+      .catch(() => {
+        if (settled || closingByUser || win.isDestroyed()) return;
+        void finish({
+          ok: false,
+          error: "小宇宙登录页加载失败，请检查网络后重试",
+        });
+      });
   });
 }

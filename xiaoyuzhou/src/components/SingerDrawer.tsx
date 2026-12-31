@@ -2,7 +2,7 @@
  * 歌手详情抽屉组件
  */
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { Drawer, Empty, Spin, message } from "antd";
+import { App as AntdApp, Drawer, Empty, Spin } from "antd";
 import InfiniteScroll from "react-infinite-scroll-component";
 import { useQQMusic } from "../hooks/useQQMusic";
 import { usePlayerStore } from "../store/player";
@@ -10,6 +10,7 @@ import SongCard from "./SongCard";
 import type { Song } from "../types/qqmusic";
 
 export const SingerDrawer: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const { isSingerOpen, currentSingerMid, currentSingerName, closeSingerDrawer, currentSong } = usePlayerStore();
   const { getSingerInfo, getSingerSongs, isLoading, playSong } = useQQMusic();
 
@@ -43,7 +44,7 @@ export const SingerDrawer: React.FC = () => {
     } finally {
       setIsFetching(false);
     }
-  }, [getSingerInfo, getSingerSongs]);
+  }, [getSingerInfo, getSingerSongs, message]);
 
   useEffect(() => {
     if (isSingerOpen && currentSingerMid) {
@@ -85,7 +86,7 @@ export const SingerDrawer: React.FC = () => {
         message.error(error.message || "无法播放歌曲");
       }
     },
-    [playSong]
+    [playSong, message]
   );
 
   // 辅助获取图片 fallback

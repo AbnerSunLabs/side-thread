@@ -7,13 +7,16 @@ import {
 } from "../api/xiaoyuzhouShared";
 import { parseXiaoyuzhouDiscoveryBlocks } from "../api/xiaoyuzhouDiscovery";
 import {
+  createLoginQrcode,
   getDiscoveryFeed,
   getInboxList,
   getPilotDiscoveryList,
   getTopList,
   getSubscriptions,
   loginWithSms,
+  pollLoginQrcode,
   refreshXiaoyuzhouToken,
+  sendSmsCode,
   setGlobalCredential,
   xiaoyuzhouHttp,
 } from "../api/xiaoyuzhou";
@@ -42,6 +45,20 @@ describe("xiaoyuzhou shared api helpers", () => {
     assert.deepEqual(auth, {
       accessToken: "token-a",
       refreshToken: "token-b",
+    });
+  });
+
+  it("extracts auth tokens from set-cookie headers when direct headers are absent", () => {
+    const auth = extractXiaoyuzhouAuth({
+      "set-cookie": [
+        "x-jike-access-token=cookie-access; Path=/; Domain=.xiaoyuzhoufm.com; HttpOnly",
+        "x-jike-refresh-token=cookie-refresh; Path=/; Domain=.xiaoyuzhoufm.com; HttpOnly",
+      ],
+    });
+
+    assert.deepEqual(auth, {
+      accessToken: "cookie-access",
+      refreshToken: "cookie-refresh",
     });
   });
 
@@ -303,6 +320,104 @@ describe("xiaoyuzhou shared api helpers", () => {
     }
   });
 
+  it("creates and polls official xiaoyuzhou login qrcode and refreshes tokens on confirm", async () => {
+    const originalPost = xiaoyuzhouHttp.post;
+    const originalGet = xiaoyuzhouHttp.get;
+
+    xiaoyuzhouHttp.post = (async (url: string, data?: any, config?: any) => {
+      if (String(url).includes("/v1/auth/qrcode/create")) {
+        assert.equal(data?.clientId, "xyz-web");
+        assert.equal(config?.headers?.["x-midway-app-id"], "v6worU4NnWyL");
+        return {
+          data: {
+            id: "qr-123",
+            url: "https://h5.xiaoyuzhoufm.com/oauth?qrcode_id=qr-123",
+          },
+        } as any;
+      }
+
+      if (String(url).includes("/v1/auth/qrcode/login")) {
+        assert.equal(data?.id, "qr-123");
+        return {
+          data: { status: "CONFIRMED" },
+          headers: {
+            "set-cookie": [
+              "x-jike-access-token=qr-access; Path=/",
+              "x-jike-refresh-token=qr-refresh; Path=/",
+            ],
+          },
+        } as any;
+      }
+
+      if (String(url).includes("/app_auth_tokens.refresh")) {
+        return {
+          headers: {
+            "x-jike-access-token": "stable-qr-access",
+            "x-jike-refresh-token": "stable-qr-refresh",
+          },
+        } as any;
+      }
+
+      throw new Error(`Unexpected POST URL: ${url}`);
+    }) as typeof xiaoyuzhouHttp.post;
+
+    xiaoyuzhouHttp.get = (async (url: string) => {
+      if (String(url).includes("/web/user/get-me")) {
+        return {
+          data: {
+            data: {
+              uid: "uid-qr",
+              nickname: "扫码听友",
+              avatarUrl: "https://img.test/a.jpg",
+            },
+          },
+        } as any;
+      }
+      throw new Error(`Unexpected GET URL: ${url}`);
+    }) as typeof xiaoyuzhouHttp.get;
+
+    try {
+      const created = await createLoginQrcode();
+      assert.equal(created.code, 0);
+      assert.equal(created.data?.id, "qr-123");
+
+      const polled = await pollLoginQrcode("qr-123");
+      assert.equal(polled.code, 0);
+      assert.equal(polled.data?.status, "CONFIRMED");
+      assert.deepEqual(polled.data?.credential, {
+        accessToken: "stable-qr-access",
+        refreshToken: "stable-qr-refresh",
+      });
+      assert.equal(polled.data?.userInfo?.nickname, "扫码听友");
+    } finally {
+      xiaoyuzhouHttp.post = originalPost;
+      xiaoyuzhouHttp.get = originalGet;
+      setGlobalCredential(null);
+    }
+  });
+
+  it("returns friendly message when sendSmsCode requires official captcha", async () => {
+    const originalPost = xiaoyuzhouHttp.post;
+    xiaoyuzhouHttp.post = (async (url: string) => {
+      assert.ok(String(url).includes("/v1/auth/sendCode"));
+      const err = new Error("Bad Request") as any;
+      err.isAxiosError = true;
+      err.response = {
+        status: 400,
+        data: { code: 1003, message: "empty captchaVerifyParam" },
+      };
+      throw err;
+    }) as typeof xiaoyuzhouHttp.post;
+
+    try {
+      const res = await sendSmsCode("13800138000");
+      assert.equal(res.code, 1003);
+      assert.match(res.message || "", /官方登录页/);
+    } finally {
+      xiaoyuzhouHttp.post = originalPost;
+    }
+  });
+
   it("refreshes credential immediately after sms login and returns the refreshed tokens", async () => {
     const originalPost = xiaoyuzhouHttp.post;
     let callCount = 0;
@@ -311,7 +426,7 @@ describe("xiaoyuzhou shared api helpers", () => {
       callCount += 1;
 
       if (callCount === 1) {
-        assert.ok(String(url).includes("/v1/auth/login-with-sms"));
+        assert.ok(String(url).includes("/v1/auth/loginOrSignUpWithSMS"));
         return {
           headers: {
             "x-jike-access-token": "login-access-token",

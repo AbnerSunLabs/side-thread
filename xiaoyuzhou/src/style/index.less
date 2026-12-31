@@ -938,67 +938,327 @@ a {
   }
 }
 
-// ==================== 登录弹窗样式 ====================
-.login-qr-container {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 20px 0;
-
-  .login-loading {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
+// ==================== 登录弹窗样式（macOS HIG 风格） ====================
+.xyz-login-modal {
+  .ant-modal-content {
+    padding: 22px 20px 18px;
+    border-radius: 18px;
+    background: #1d2028;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 24px 56px rgba(0, 0, 0, 0.56);
+    color: #f2f5fb;
   }
 
-  .login-qr-wrapper {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
+  .ant-modal-close {
+    top: 14px;
+    right: 14px;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    color: rgba(235, 240, 252, 0.6);
 
-    .login-qr-image {
-      width: 200px;
-      height: 200px;
-      border: 1px solid var(--vscode-chat-requestBorder);
-      border-radius: 8px;
+    &:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #f2f5fb;
     }
-
-    .login-status-text {
-      font-size: var(--app-font-size);
-      color: var(--vscode-descriptionForeground);
-    }
-  }
-
-  .login-error {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
   }
 }
 
-.login-tips {
-  padding: 16px;
-  background: var(--vscode-editor-inactiveSelectionBackground);
-  border-radius: 8px;
-  font-size: calc(var(--app-font-size) - 2px);
-  color: var(--vscode-descriptionForeground);
+body[data-vscode-theme-kind="vscode-light"] .xyz-login-modal {
+  .ant-modal-content {
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: 0 18px 46px rgba(15, 23, 42, 0.14);
+    color: #1d1d1f;
+  }
+
+  .ant-modal-close {
+    color: rgba(29, 29, 31, 0.52);
+
+    &:hover {
+      background: rgba(15, 23, 42, 0.06);
+      color: #1d1d1f;
+    }
+  }
+
+  .xyz-login-titles {
+    h3 {
+      color: #1d1d1f;
+    }
+
+    p {
+      color: rgba(29, 29, 31, 0.58);
+    }
+  }
+
+  .xyz-login-tabs {
+    background: rgba(15, 23, 42, 0.055);
+    border-color: rgba(15, 23, 42, 0.06);
+
+    .ant-segmented-item {
+      color: rgba(29, 29, 31, 0.62);
+    }
+
+    .ant-segmented-item-selected {
+      background: #ffffff;
+      color: #1d1d1f;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.09);
+    }
+  }
+
+  .xyz-login-qr-card {
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.07);
+  }
+
+  .xyz-login-qr-error {
+    background: rgba(15, 23, 42, 0.03);
+    border-color: rgba(15, 23, 42, 0.08);
+    color: rgba(29, 29, 31, 0.72);
+  }
+
+  .xyz-login-status {
+    color: rgba(29, 29, 31, 0.62);
+
+    &.is-success {
+      background: rgba(52, 199, 89, 0.12);
+      color: #1e8e3e;
+    }
+
+    &.is-warning {
+      background: rgba(255, 149, 0, 0.12);
+      color: #b25e00;
+    }
+  }
+
+  .xyz-login-info-card {
+    background: rgba(15, 23, 42, 0.035);
+    border-color: rgba(15, 23, 42, 0.08);
+  }
+
+  .xyz-login-info-title {
+    color: #1d1d1f;
+  }
+
+  .xyz-login-info-desc {
+    color: rgba(29, 29, 31, 0.62);
+  }
+
+  .xyz-login-footnote {
+    color: rgba(29, 29, 31, 0.48);
+    border-top-color: rgba(15, 23, 42, 0.07);
+  }
+}
+
+.xyz-login-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.xyz-login-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 24px;
+}
+
+.xyz-login-brand {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, rgba(61, 184, 245, 0.2), rgba(10, 132, 255, 0.14));
+  border: 1px solid rgba(61, 184, 245, 0.32);
+  color: #3db8f5;
+}
+
+.xyz-login-brand-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.xyz-login-titles {
+  min-width: 0;
+
+  h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: #f2f5fb;
+  }
 
   p {
-    margin: 0 0 8px;
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 1.4;
+    color: rgba(235, 240, 252, 0.6);
+  }
+}
+
+.xyz-login-tabs {
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+
+  .ant-segmented-item {
+    border-radius: 7px;
+    color: rgba(235, 240, 252, 0.66);
+    font-size: 12.5px;
     font-weight: 500;
   }
 
-  ul {
+  .ant-segmented-item-selected {
+    background: rgba(255, 255, 255, 0.16);
+    color: #f2f5fb;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  }
+}
+
+.xyz-login-tab-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.xyz-login-qr-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 0 2px;
+}
+
+.xyz-login-qr-card {
+  padding: 12px;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  .ant-qrcode-mask {
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.94);
+    color: #1d1d1f;
+  }
+}
+
+.xyz-login-qr-error {
+  width: 100%;
+  padding: 24px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  color: rgba(235, 240, 252, 0.78);
+
+  p {
     margin: 0;
-    padding-left: 16px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+}
+
+.xyz-login-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  color: rgba(235, 240, 252, 0.68);
+  text-align: center;
+
+  &.is-success {
+    background: rgba(48, 209, 88, 0.16);
+    color: #30d158;
+    font-weight: 500;
   }
 
-  li {
-    margin-bottom: 4px;
+  &.is-warning {
+    background: rgba(255, 159, 10, 0.16);
+    color: #ffb340;
+    font-weight: 500;
   }
+}
+
+.xyz-login-web-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 0 2px;
+}
+
+.xyz-login-info-card {
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.xyz-login-info-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.xyz-login-info-icon {
+  margin-top: 2px;
+  font-size: 16px;
+  color: #3db8f5;
+  flex: none;
+}
+
+.xyz-login-info-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f2f5fb;
+  line-height: 1.4;
+}
+
+.xyz-login-info-desc {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: rgba(235, 240, 252, 0.64);
+}
+
+.xyz-login-inline-error {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(255, 69, 58, 0.14);
+  border: 1px solid rgba(255, 69, 58, 0.34);
+  color: #ff6961;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.xyz-login-primary-btn {
+  height: 40px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.xyz-login-footnote {
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: center;
+  font-size: 11.5px;
+  color: rgba(235, 240, 252, 0.46);
 }
 
 // ==================== 我的页面样式 ====================

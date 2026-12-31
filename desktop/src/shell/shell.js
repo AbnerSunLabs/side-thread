@@ -30,11 +30,6 @@
     btnLogoutWeread: document.getElementById("btnLogoutWeread"),
     btnLogoutXiaoyuzhou: document.getElementById("btnLogoutXiaoyuzhou"),
     btnLogoutX: document.getElementById("btnLogoutX"),
-    formXiaoyuzhouSms: document.getElementById("formXiaoyuzhouSms"),
-    inputXyzPhone: document.getElementById("inputXyzPhone"),
-    inputXyzCode: document.getElementById("inputXyzCode"),
-    btnSendXyzCode: document.getElementById("btnSendXyzCode"),
-    btnSubmitXyzLogin: document.getElementById("btnSubmitXyzLogin"),
     formManualX: document.getElementById("formManualX"),
     inputXCookie: document.getElementById("inputXCookie"),
     inputXAuth: document.getElementById("inputXAuth"),
@@ -53,19 +48,12 @@
   let highlightedApp = null;
   let noticeTimer = null;
   let pendingAuthApp = null;
-  let xyzCountdown = 0;
-  let xyzCountdownTimer = null;
 
   function clearManualInputs(target) {
     if (!target || target === "x") {
       el.inputXCookie.value = "";
       el.inputXAuth.value = "";
       el.formManualX.hidden = true;
-    }
-    if (!target || target === "xiaoyuzhou") {
-      el.inputXyzPhone.value = "";
-      el.inputXyzCode.value = "";
-      el.formXiaoyuzhouSms.hidden = true;
     }
   }
 
@@ -148,7 +136,6 @@
     el.badgeXiaoyuzhou.classList.toggle("online", xyzLoggedIn);
     el.btnLogoutXiaoyuzhou.hidden = !xyzLoggedIn;
     el.btnLoginXiaoyuzhou.hidden = xyzLoggedIn;
-    if (xyzLoggedIn) el.formXiaoyuzhouSms.hidden = true;
 
     el.badgeX.textContent = snapshot.auth.x ? "已登录" : "未登录";
     el.badgeX.classList.toggle("online", snapshot.auth.x);
@@ -165,7 +152,12 @@
   }
 
   async function runLogin(target) {
-    const btn = target === "weread" ? el.btnLoginWeread : el.btnLoginX;
+    const btn =
+      target === "weread"
+        ? el.btnLoginWeread
+        : target === "xiaoyuzhou"
+          ? el.btnLoginXiaoyuzhou
+          : el.btnLoginX;
     btn.disabled = true;
     try {
       const result = await api.openLogin(target);
@@ -230,68 +222,8 @@
   });
 
   el.btnLoginWeread.addEventListener("click", () => void runLogin("weread"));
+  el.btnLoginXiaoyuzhou.addEventListener("click", () => void runLogin("xiaoyuzhou"));
   el.btnLoginX.addEventListener("click", () => void runLogin("x"));
-
-  el.btnLoginXiaoyuzhou.addEventListener("click", () => {
-    el.formXiaoyuzhouSms.hidden = !el.formXiaoyuzhouSms.hidden;
-    if (!el.formXiaoyuzhouSms.hidden) el.inputXyzPhone.focus();
-  });
-
-  el.btnSendXyzCode.addEventListener("click", async () => {
-    const phone = el.inputXyzPhone.value.replace(/\D/g, "").slice(0, 11);
-    el.inputXyzPhone.value = phone;
-    if (phone.length !== 11) {
-      showNotice("请输入正确的 11 位手机号", "error");
-      return;
-    }
-    el.btnSendXyzCode.disabled = true;
-    try {
-      const res = await api.sendXiaoyuzhouCode(phone);
-      if (!res.ok) {
-        showNotice(res.error || "验证码发送失败，请稍后重试", "error");
-        el.btnSendXyzCode.disabled = false;
-        return;
-      }
-      showNotice("验证码已发送");
-      xyzCountdown = 60;
-      el.btnSendXyzCode.textContent = `${xyzCountdown}s`;
-      if (xyzCountdownTimer) clearInterval(xyzCountdownTimer);
-      xyzCountdownTimer = setInterval(() => {
-        xyzCountdown -= 1;
-        if (xyzCountdown <= 0) {
-          clearInterval(xyzCountdownTimer);
-          xyzCountdownTimer = null;
-          el.btnSendXyzCode.disabled = false;
-          el.btnSendXyzCode.textContent = "获取验证码";
-          return;
-        }
-        el.btnSendXyzCode.textContent = `${xyzCountdown}s`;
-      }, 1000);
-    } catch {
-      el.btnSendXyzCode.disabled = false;
-      showNotice("验证码发送失败，请稍后重试", "error");
-    }
-  });
-
-  el.formXiaoyuzhouSms.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const phone = el.inputXyzPhone.value.replace(/\D/g, "").slice(0, 11);
-    const code = el.inputXyzCode.value.replace(/\D/g, "").slice(0, 6);
-    el.btnSubmitXyzLogin.disabled = true;
-    try {
-      const res = await api.loginXiaoyuzhouSms(phone, code);
-      if (!res.ok) {
-        showNotice(res.error || "登录失败", "error");
-        return;
-      }
-      clearManualInputs("xiaoyuzhou");
-      if (res.snapshot) snapshot = res.snapshot;
-      else snapshot = await api.getSnapshot();
-      render();
-    } finally {
-      el.btnSubmitXyzLogin.disabled = false;
-    }
-  });
 
   el.btnToggleManualX.addEventListener("click", () => {
     el.formManualX.hidden = !el.formManualX.hidden;

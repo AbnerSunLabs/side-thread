@@ -5,8 +5,10 @@ import {
   getDeviceId,
 } from "./xiaoyuzhouShared";
 
-const CREATOR_BASE_URL = "https://podcaster-api.xiaoyuzhoufm.com";
+const WEB_API_BASE_URL = "https://web-api.xiaoyuzhoufm.com";
 const APP_BASE_URL = "https://api.xiaoyuzhoufm.com";
+const XIAOYUZHOU_WEB_MIDWAY_APP_ID = "v6worU4NnWyL";
+const XIAOYUZHOU_WEB_CLIENT_ID = "xyz-web";
 export const xiaoyuzhouHttp = axios.create({
   timeout: 30000,
 });
@@ -79,17 +81,41 @@ function getNowIsoString() {
   );
 }
 
-function getCreatorHeaders() {
-  return {
+export type XiaoyuzhouQrcodeStatus =
+  | "WAITTING"
+  | "SCANNED"
+  | "CONFIRMED"
+  | "USED"
+  | "EXPIRED";
+
+export interface XiaoyuzhouQrcodeData {
+  id: string;
+  url: string;
+}
+
+export interface XiaoyuzhouQrcodePollResult {
+  status: XiaoyuzhouQrcodeStatus;
+  credential?: XiaoyuzhouCredential;
+  userInfo?: XiaoyuzhouUserInfo | null;
+}
+
+function getWebAuthHeaders(credential?: XiaoyuzhouCredential | null) {
+  const headers: Record<string, string> = {
     accept: "application/json, text/plain, */*",
     "accept-language": "zh-CN,zh;q=0.9,en;q=0.8",
     "content-type": "application/json;charset=UTF-8",
-    "x-app-build-time": "2026-04-08 10:43:10 +0800",
+    "x-jike-allow-app-token-in-cookie": "true",
     "User-Agent":
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
-    Origin: "https://podcaster.xiaoyuzhoufm.com",
-    Referer: "https://podcaster.xiaoyuzhoufm.com/login",
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    Origin: "https://accounts.xiaoyuzhoufm.com",
+    Referer: "https://accounts.xiaoyuzhoufm.com/",
   };
+  if (credential?.accessToken && credential?.refreshToken) {
+    headers["x-jike-access-token"] = credential.accessToken;
+    headers["x-jike-refresh-token"] = credential.refreshToken;
+    headers.Cookie = `x-jike-access-token=${encodeURIComponent(credential.accessToken)}; x-jike-refresh-token=${encodeURIComponent(credential.refreshToken)}`;
+  }
+  return headers;
 }
 
 /**
@@ -236,7 +262,10 @@ function normalizeUserInfo(user: any): XiaoyuzhouUserInfo {
   return {
     uid: String(user?.uid ?? ""),
     nickname: String(user?.nickname ?? ""),
-    avatar: user?.avatar?.picture?.smallPicUrl || user?.avatar?.picture?.picUrl,
+    avatar:
+      user?.avatarUrl ||
+      user?.avatar?.picture?.smallPicUrl ||
+      user?.avatar?.picture?.picUrl,
   };
 }
 
@@ -297,23 +326,176 @@ async function withAutoRefresh<T>(
   }
 }
 
+export async function createLoginQrcode(
+  clientId: string = XIAOYUZHOU_WEB_CLIENT_ID,
+): Promise<XiaoyuzhouApiResult<XiaoyuzhouQrcodeData | null>> {
+  try {
+    const response = await xiaoyuzhouHttp.post(
+      `${WEB_API_BASE_URL}/v1/auth/qrcode/create`,
+      { clientId },
+      {
+        headers: {
+          ...getWebAuthHeaders(),
+          "x-midway-app-id": XIAOYUZHOU_WEB_MIDWAY_APP_ID,
+        },
+        timeout: 15000,
+      },
+    );
+    const id = String(response.data?.id ?? "");
+    const url = String(response.data?.url ?? "");
+    if (!id || !url) {
+      return {
+        code: -1,
+        message: "获取登录二维码失败，请稍后重试",
+        data: null,
+      };
+    }
+    return { code: 0, data: { id, url } };
+  } catch (error) {
+    const normalized = normalizeError(error, false);
+    return { code: normalized.code, message: normalized.message, data: null };
+  }
+}
+
+export async function getXiaoyuzhouMe(
+  credential?: XiaoyuzhouCredential | null,
+): Promise<XiaoyuzhouUserInfo | null> {
+  const auth = getCredential(credential);
+  if (!auth?.accessToken || !auth?.refreshToken) return null;
+  try {
+    const response = await xiaoyuzhouHttp.get(
+      `${WEB_API_BASE_URL}/web/user/get-me`,
+      {
+        headers: getWebAuthHeaders(auth),
+        timeout: 15000,
+      },
+    );
+    const user = response.data?.data ?? response.data;
+    if (user && (user.uid || user.nickname)) {
+      return normalizeUserInfo(user);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function completeXiaoyuzhouWebLogin(
+  auth: XiaoyuzhouCredential,
+): Promise<{
+  credential: XiaoyuzhouCredential;
+  userInfo: XiaoyuzhouUserInfo | null;
+}> {
+  const userInfo = await getXiaoyuzhouMe(auth);
+  const refreshedCredential = (await doRefreshToken(auth)) ?? auth;
+  setGlobalCredential(refreshedCredential);
+  return {
+    credential: refreshedCredential,
+    userInfo,
+  };
+}
+
+export async function pollLoginQrcode(
+  id: string,
+): Promise<XiaoyuzhouApiResult<XiaoyuzhouQrcodePollResult | null>> {
+  if (!id) {
+    return { code: -1, message: "二维码参数无效", data: null };
+  }
+  try {
+    const response = await xiaoyuzhouHttp.post(
+      `${WEB_API_BASE_URL}/v1/auth/qrcode/login`,
+      { id },
+      { headers: getWebAuthHeaders(), timeout: 15000 },
+    );
+
+    const status = String(
+      response.data?.status ?? "WAITTING",
+    ) as XiaoyuzhouQrcodeStatus;
+    if (status === "CONFIRMED" || status === "USED") {
+      const auth = extractXiaoyuzhouAuth(
+        (response.headers ?? {}) as Record<string, string | string[] | undefined>,
+      );
+      if (auth.accessToken && auth.refreshToken) {
+        const completed = await completeXiaoyuzhouWebLogin(auth);
+        return {
+          code: 0,
+          data: {
+            status: "CONFIRMED",
+            credential: completed.credential,
+            userInfo: completed.userInfo,
+          },
+        };
+      }
+      return {
+        code: -1,
+        message: "扫码已确认但未获取到登录信息，请重试",
+        data: { status: "EXPIRED" },
+      };
+    }
+
+    return {
+      code: 0,
+      data: { status },
+    };
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      const statusCode = error.response?.status;
+      // 官方 web-api 在二维码失效时返回 400 / 404 / 410
+      if (statusCode === 400 || statusCode === 404 || statusCode === 410) {
+        return {
+          code: 0,
+          data: { status: "EXPIRED" },
+        };
+      }
+    }
+    const normalized = normalizeError(error, false);
+    return { code: normalized.code, message: normalized.message, data: null };
+  }
+}
+
 export async function sendSmsCode(
   phoneNumber: string,
   areaCode: string = "+86",
+  captchaVerifyParam?: string,
 ): Promise<XiaoyuzhouApiResult<boolean>> {
   try {
+    const body: Record<string, string> = {
+      areaCode,
+      mobilePhoneNumber: phoneNumber,
+    };
+    if (captchaVerifyParam) {
+      body.captchaVerifyParam = captchaVerifyParam;
+    }
     await xiaoyuzhouHttp.post(
-      `${CREATOR_BASE_URL}/v1/auth/send-code`,
+      `${APP_BASE_URL}/v1/auth/sendCode`,
+      body,
       {
-        areaCode,
-        mobilePhoneNumber: phoneNumber,
+        headers: buildXiaoyuzhouHeaders({
+          contentType: "application/json",
+          localTime: getNowIsoString(),
+        }),
+        timeout: 15000,
       },
-      { headers: getCreatorHeaders(), timeout: 15000 },
     );
 
     return { code: 0, data: true };
   } catch (error) {
-    const normalized = normalizeError(error);
+    if (axios.isAxiosError(error)) {
+      const respData = error.response?.data as
+        | { code?: number; message?: string; toast?: string }
+        | undefined;
+      if (
+        respData?.code === 1003 ||
+        /captchaVerifyParam/i.test(String(respData?.message || ""))
+      ) {
+        return {
+          code: 1003,
+          message: "小宇宙短信验证需在官方登录页完成安全校验",
+          data: false,
+        };
+      }
+    }
+    const normalized = normalizeError(error, false);
     return { code: normalized.code, message: normalized.message, data: false };
   }
 }
@@ -330,13 +512,19 @@ export async function loginWithSms(
 > {
   try {
     const response = await xiaoyuzhouHttp.post(
-      `${CREATOR_BASE_URL}/v1/auth/login-with-sms`,
+      `${APP_BASE_URL}/v1/auth/loginOrSignUpWithSMS`,
       {
         areaCode,
         mobilePhoneNumber: phoneNumber,
         verifyCode,
       },
-      { headers: getCreatorHeaders(), timeout: 15000 },
+      {
+        headers: buildXiaoyuzhouHeaders({
+          contentType: "application/json",
+          localTime: getNowIsoString(),
+        }),
+        timeout: 15000,
+      },
     );
 
     const auth = extractXiaoyuzhouAuth(
@@ -366,7 +554,7 @@ export async function loginWithSms(
       data: result,
     };
   } catch (error) {
-    const normalized = normalizeError(error);
+    const normalized = normalizeError(error, false);
     return { code: normalized.code, message: normalized.message, data: null };
   }
 }

@@ -141,3 +141,58 @@ test("XiaoyuzhouDesktopService covers SMS login, refresh persist, logout, and ep
   assert.equal(leak.includes("tok-secret"), false);
   assert.equal(leak.includes("/Users/abnersun"), false);
 });
+
+test("XiaoyuzhouDesktopService QR login commits tokens in main process without leaking them to webview", async () => {
+  const replies: WebviewMessage[] = [];
+  const auth = createMemoryAuth();
+  let webLoginOpened = 0;
+
+  const service = new XiaoyuzhouDesktopService({
+    getAuthState: () => auth.getAuthState(),
+    saveAuthState: (credential, userInfo, deviceId) =>
+      auth.saveAuthState(credential, userInfo, deviceId),
+    clearAuthState: () => auth.clearAuthState(),
+    postMessage: (message) => replies.push(message),
+    notify: () => {},
+    onAuthRequired: () => {},
+    onOpenWebLogin: async () => {
+      webLoginOpened += 1;
+      return { ok: true };
+    },
+    api: {
+      createLoginQrcode: async () => ({
+        code: 0,
+        data: { id: "qr-1", url: "https://h5.xiaoyuzhoufm.com/oauth?qrcode_id=qr-1" },
+      }),
+      pollLoginQrcode: async () => ({
+        code: 0,
+        data: {
+          status: "CONFIRMED",
+          credential: { accessToken: "qr-access-secret", refreshToken: "qr-refresh-secret" },
+          userInfo: { uid: "u-qr", nickname: "扫码用户" },
+        },
+      }),
+    },
+  });
+
+  await service.handleMessage({ command: "XIAOYUZHOU_CREATE_LOGIN_QR", uuid: "qr-create" });
+  const createReply = replies.find((item) => item.uuid === "qr-create");
+  assert.equal(createReply?.payload.code, 0);
+  assert.equal(createReply?.payload.data?.id, "qr-1");
+
+  await service.handleMessage({
+    command: "XIAOYUZHOU_POLL_LOGIN_QR",
+    payload: { id: "qr-1" },
+    uuid: "qr-poll",
+  });
+  const pollReply = replies.find((item) => item.uuid === "qr-poll");
+  assert.equal(pollReply?.payload.code, 0);
+  assert.equal(pollReply?.payload.data?.status, "CONFIRMED");
+  assert.equal("credential" in (pollReply?.payload.data || {}), false);
+  assert.equal(auth.snapshot().credential?.accessToken, "qr-access-secret");
+  assert.equal(auth.snapshot().userInfo?.nickname, "扫码用户");
+
+  await service.handleMessage({ command: "XIAOYUZHOU_OPEN_WEB_LOGIN", uuid: "web-login" });
+  assert.equal(webLoginOpened, 1);
+  assert.equal(replies.find((item) => item.uuid === "web-login")?.payload.code, 0);
+});

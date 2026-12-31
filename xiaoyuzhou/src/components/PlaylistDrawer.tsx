@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { Drawer, Spin, Empty, message, Button } from "antd";
+import { Drawer, Spin, Empty, Button } from "antd";
 import { PlayCircleOutlined } from "@ant-design/icons";
 import { useQQMusic } from "../hooks/useQQMusic";
 import { useRequest } from "../hooks/useRequest";
@@ -23,7 +23,7 @@ const PlaylistDrawer: React.FC<PlaylistDrawerProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [page, setPage] = useState(1); // 新增页码
   const [hasMore, setHasMore] = useState(true); // 新增 hasMore
-  const { request } = useRequest();
+  const { request, messageApi } = useRequest();
   const { playSong } = useQQMusic();
   const { currentSong } = usePlayerStore();
 
@@ -48,14 +48,14 @@ const PlaylistDrawer: React.FC<PlaylistDrawerProps> = ({
         });
         setPage(pageNum);
       } else {
-        message.error(result.message || "获取歌单详情失败");
+        messageApi.error(result.message || "获取歌单详情失败");
       }
     } catch (error: any) {
-      message.error(error.message || "获取歌单详情失败");
+      messageApi.error(error.message || "获取歌单详情失败");
     } finally {
       if (pageNum === 1) setIsLoading(false);
     }
-  }, [playlist?.dissid, request]); // 移除 songs.length 依赖，彻底破开死循环
+  }, [playlist?.dissid, request, messageApi]); // 移除 songs.length 依赖，彻底破开死循环
 
   const handlePlayAll = useCallback(async () => {
     if (songs.length === 0) return;
@@ -65,11 +65,11 @@ const PlaylistDrawer: React.FC<PlaylistDrawerProps> = ({
 
     try {
       await playSong(songs[0]); // 播放第一首
-      message.success(`已开始播放: ${playlist?.dissname}`);
+      messageApi.success(`已开始播放: ${playlist?.dissname}`);
     } catch (error: any) {
-      message.error(error.message || "无法播放歌曲列表");
+      messageApi.error(error.message || "无法播放歌曲列表");
     }
-  }, [songs, playSong, playlist?.dissname]);
+  }, [songs, playSong, playlist?.dissname, messageApi]);
 
   useEffect(() => {
     if (open && playlist?.dissid) {
@@ -87,10 +87,10 @@ const PlaylistDrawer: React.FC<PlaylistDrawerProps> = ({
       try {
         await playSong(song);
       } catch (error: any) {
-        message.error(error.message || "无法播放歌曲");
+        messageApi.error(error.message || "无法播放歌曲");
       }
     },
-    [playSong],
+    [playSong, messageApi],
   );
 
   return (

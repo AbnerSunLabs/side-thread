@@ -525,22 +525,6 @@ html[data-theme="light"] .orb-btn.is-active {
   justify-content: flex-end;
 }
 
-.sms-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.sms-row input {
-  flex: 1;
-  min-width: 0;
-}
-
-.sms-row .btn {
-  flex: none;
-  white-space: nowrap;
-}
-
 .pref-row {
   min-height: 42px;
   padding: 8px 14px;

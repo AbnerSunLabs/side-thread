@@ -1,4 +1,5 @@
 import {
+  createLoginQrcode,
   getDiscoveryFeed,
   getEpisodeDetail,
   getEpisodeList,
@@ -11,6 +12,7 @@ import {
   getTopList,
   loginWithSms,
   onTokenRefreshed,
+  pollLoginQrcode,
   searchPodcasts,
   sendSmsCode,
   setGlobalCredential,
@@ -28,6 +30,8 @@ export interface XiaoyuzhouAuthSnapshot {
 }
 
 export interface XiaoyuzhouApiClient {
+  createLoginQrcode: typeof createLoginQrcode;
+  pollLoginQrcode: typeof pollLoginQrcode;
   sendSmsCode: typeof sendSmsCode;
   loginWithSms: typeof loginWithSms;
   getDiscoveryFeed: typeof getDiscoveryFeed;
@@ -44,6 +48,8 @@ export interface XiaoyuzhouApiClient {
 }
 
 const DEFAULT_API: XiaoyuzhouApiClient = {
+  createLoginQrcode,
+  pollLoginQrcode,
   sendSmsCode,
   loginWithSms,
   getDiscoveryFeed,
@@ -72,6 +78,7 @@ export interface XiaoyuzhouServiceDeps {
   onAuthRequired: (reason?: string) => void;
   onAuthChanged?: () => void;
   onWebviewLogout?: () => void;
+  onOpenWebLogin?: () => Promise<{ ok: boolean; canceled?: boolean; error?: string }>;
   onPlayingStatus?: (status: { title: string; isPlaying: boolean }) => void;
   beforeRequest?: () => Promise<void>;
   api?: Partial<XiaoyuzhouApiClient>;
@@ -139,6 +146,29 @@ export class XiaoyuzhouDesktopService {
       setGlobalCredential(null);
     }
     this.notifyAuthState();
+  }
+
+  public async createLoginQrcode() {
+    if (this.deps.beforeRequest) {
+      await this.deps.beforeRequest();
+    }
+    return sanitizeApiResult(await this.api.createLoginQrcode());
+  }
+
+  public async pollLoginQrcode(id: string) {
+    const epoch = this.accountEpoch;
+    if (this.deps.beforeRequest) {
+      await this.deps.beforeRequest();
+    }
+    const result = await this.api.pollLoginQrcode(id);
+    if (epoch !== this.accountEpoch) {
+      return { code: -1, message: "账号已切换，请重试", data: null };
+    }
+    if (result.code === 0 && result.data?.status === "CONFIRMED" && result.data.credential) {
+      this.accountEpoch += 1;
+      this.commitLogin(result.data.credential, result.data.userInfo ?? null);
+    }
+    return sanitizeApiResult(result);
   }
 
   public async sendSmsCode(phoneNumber: string, areaCode = "+86") {
@@ -213,6 +243,61 @@ export class XiaoyuzhouDesktopService {
 
     try {
       switch (command) {
+        case "XIAOYUZHOU_CREATE_LOGIN_QR": {
+          const result = await this.createLoginQrcode();
+          this.postReply(epoch, {
+            command: "XIAOYUZHOU_CREATE_LOGIN_QR_RESULT",
+            payload: result,
+            uuid,
+          });
+          break;
+        }
+
+        case "XIAOYUZHOU_POLL_LOGIN_QR": {
+          const result = await this.pollLoginQrcode(String(payload?.id || ""));
+          const safePayload =
+            result.code === 0 && result.data
+              ? {
+                  code: 0,
+                  data: {
+                    status: result.data.status,
+                    ...(result.data.userInfo ? { userInfo: result.data.userInfo } : {}),
+                  },
+                }
+              : { code: result.code, message: result.message, data: null };
+          // 扫码确认后会递增 epoch，回包必须发给当前页面，且绝不回传原始令牌
+          this.deps.postMessage({
+            command: "XIAOYUZHOU_POLL_LOGIN_QR_RESULT",
+            payload: safePayload,
+            uuid,
+          });
+          break;
+        }
+
+        case "XIAOYUZHOU_OPEN_WEB_LOGIN": {
+          if (!this.deps.onOpenWebLogin) {
+            this.postReply(epoch, {
+              command: "XIAOYUZHOU_OPEN_WEB_LOGIN_RESULT",
+              payload: { code: -1, message: "当前暂不支持网页登录", data: null },
+              uuid,
+            });
+            break;
+          }
+          const result = await this.deps.onOpenWebLogin();
+          this.deps.postMessage({
+            command: "XIAOYUZHOU_OPEN_WEB_LOGIN_RESULT",
+            payload: result.ok
+              ? { code: 0, data: { ok: true } }
+              : {
+                  code: result.canceled ? 1 : -1,
+                  message: result.canceled ? "" : result.error || "登录失败，请稍后重试",
+                  data: { canceled: Boolean(result.canceled) },
+                },
+            uuid,
+          });
+          break;
+        }
+
         case "XIAOYUZHOU_SEND_CODE": {
           const result = await this.sendSmsCode(
             String(payload?.phoneNumber || ""),

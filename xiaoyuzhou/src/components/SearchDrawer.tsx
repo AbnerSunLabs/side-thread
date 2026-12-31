@@ -2,7 +2,7 @@
  * 搜索抽屉组件
  */
 import React, { useState, useCallback } from "react";
-import { Drawer, Input, Empty, Spin, Tabs, Button, message } from "antd";
+import { App as AntdApp, Drawer, Input, Empty, Spin, Tabs, Button } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
 import { useQQMusic } from "../hooks/useQQMusic";
 import SongCard from "./SongCard";
@@ -23,6 +23,7 @@ const SearchDrawer: React.FC<SearchDrawerProps> = ({ open, onClose }) => {
   const [singers, setSingers] = useState<any[]>([]);
   const [isSearching, setIsSearching] = useState(false);
 
+  const { message } = AntdApp.useApp();
   const { searchSongs, searchSingers, isLoading, playSong } = useQQMusic();
   const { currentSong, openSingerDrawer } = usePlayerStore();
 
@@ -55,7 +56,7 @@ const SearchDrawer: React.FC<SearchDrawerProps> = ({ open, onClose }) => {
         message.error(error.message || "无法播放歌曲");
       }
     },
-    [playSong],
+    [playSong, message],
   );
 
   const [debouncedKeyword, setDebouncedKeyword] = useState(keyword);

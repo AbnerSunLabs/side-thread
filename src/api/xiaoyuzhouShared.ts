@@ -96,21 +96,54 @@ export function buildXiaoyuzhouHeaders(
   return headers;
 }
 
+function parseCookieValue(
+  setCookieHeader: string | string[] | undefined,
+  name: string,
+): string {
+  if (!setCookieHeader) return "";
+  const list = Array.isArray(setCookieHeader)
+    ? setCookieHeader
+    : [setCookieHeader];
+  const prefix = `${name}=`;
+  for (const raw of list) {
+    const firstPart = raw.split(";")[0]?.trim() ?? "";
+    if (!firstPart.startsWith(prefix)) continue;
+    const rawVal = firstPart.slice(prefix.length).trim();
+    if (!rawVal) continue;
+    try {
+      return decodeURIComponent(rawVal);
+    } catch {
+      return rawVal;
+    }
+  }
+  return "";
+}
+
 export function extractXiaoyuzhouAuth(
   headers: Record<string, string | string[] | undefined>,
 ): XiaoyuzhouAuth {
   const normalized: Record<string, string> = {};
+  let setCookie: string | string[] | undefined;
 
   for (const [key, value] of Object.entries(headers)) {
-    if (Array.isArray(value)) {
-      normalized[key.toLowerCase()] = value[0] ?? "";
+    const lower = key.toLowerCase();
+    if (lower === "set-cookie") {
+      setCookie = value;
       continue;
     }
-    normalized[key.toLowerCase()] = value ?? "";
+    if (Array.isArray(value)) {
+      normalized[lower] = value[0] ?? "";
+      continue;
+    }
+    normalized[lower] = value ?? "";
   }
 
   return {
-    accessToken: normalized["x-jike-access-token"] ?? "",
-    refreshToken: normalized["x-jike-refresh-token"] ?? "",
+    accessToken:
+      normalized["x-jike-access-token"] ||
+      parseCookieValue(setCookie, "x-jike-access-token"),
+    refreshToken:
+      normalized["x-jike-refresh-token"] ||
+      parseCookieValue(setCookie, "x-jike-refresh-token"),
   };
 }

@@ -53,18 +53,6 @@ const shellApi = {
     app: ShellAppId,
   ): Promise<{ ok: boolean; snapshot?: ShellSnapshot; error?: string }> =>
     ipcRenderer.invoke("touchfish:shell:clear-auth", app),
-  sendXiaoyuzhouCode: (
-    phoneNumber: string,
-  ): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke("touchfish:shell:xiaoyuzhou-send-code", phoneNumber),
-  loginXiaoyuzhouSms: (
-    phoneNumber: string,
-    verifyCode: string,
-  ): Promise<{ ok: boolean; snapshot?: ShellSnapshot; error?: string }> =>
-    ipcRenderer.invoke("touchfish:shell:xiaoyuzhou-login-sms", {
-      phoneNumber,
-      verifyCode,
-    }),
   onSnapshot: (listener: (snapshot: ShellSnapshot) => void) => {
     const wrapped = (_event: Electron.IpcRendererEvent, snapshot: ShellSnapshot) => listener(snapshot);
     ipcRenderer.on("touchfish:shell:snapshot", wrapped);

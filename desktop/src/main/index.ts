@@ -36,12 +36,18 @@ import {
   resolveStaticAssetPath,
   THEME_STYLE_PATH,
 } from "./protocol";
-import { openWereadLoginWindow, openXLoginWindow } from "./authWindow";
+import {
+  openWereadLoginWindow,
+  openXLoginWindow,
+  openXiaoyuzhouLoginWindow,
+} from "./authWindow";
 import { installAppMenu } from "./menu";
 import { WereadDesktopService, type WebviewMessage } from "../services/wereadService";
 import { XDesktopService } from "../services/xService";
 import { XiaoyuzhouDesktopService } from "../services/xiaoyuzhouService";
 import { downloadXImageWithSaveDialog } from "../services/imageDownload";
+import { completeXiaoyuzhouWebLogin } from "../../../src/api/xiaoyuzhou";
+import { getDeviceId } from "../../../src/api/xiaoyuzhouShared";
 
 const TOPBAR_HEIGHT = 48;
 const CANVAS_INSET = 8;
@@ -98,6 +104,9 @@ const XIAOYUZHOU_ALLOWED_COMMANDS = new Set([
   "SAVE_FONT_SIZE",
   "SET_FONTSIZE",
   "XIAOYUZHOU_SAVE_SCROLL_POSITION",
+  "XIAOYUZHOU_CREATE_LOGIN_QR",
+  "XIAOYUZHOU_POLL_LOGIN_QR",
+  "XIAOYUZHOU_OPEN_WEB_LOGIN",
   "XIAOYUZHOU_SEND_CODE",
   "XIAOYUZHOU_LOGIN_WITH_SMS",
   "XIAOYUZHOU_GET_USER_INFO",
@@ -667,10 +676,6 @@ class TouchFishDesktopApp {
   }
 
   private async openLogin(target: DesktopAppId, fromMenu = false) {
-    if (target === "xiaoyuzhou") {
-      this.mainWindow?.webContents.send("touchfish:shell:open-settings", "xiaoyuzhou");
-      return { ok: true };
-    }
     const existing = this.activeLoginWindow[target];
     if (existing && !existing.isDestroyed()) {
       existing.focus();
@@ -735,6 +740,61 @@ class TouchFishDesktopApp {
         }
         // 已过期的网页登录结果必须在返回边界静默取消，不得覆盖后续操作反馈
         if (this.authGeneration.weread !== expectedGen) {
+          return { ok: false, canceled: true };
+        }
+        if (result.error && fromMenu) {
+          this.notifyShell(result.error, "error");
+        }
+        return result;
+      }
+
+      if (target === "xiaoyuzhou") {
+        const result = await openXiaoyuzhouLoginWindow(windowOpts, async (rawCredential) => {
+          if (this.authGeneration.xiaoyuzhou !== expectedGen) return false;
+          await this.syncSystemProxy();
+          const completed = await completeXiaoyuzhouWebLogin(rawCredential);
+          if (this.authGeneration.xiaoyuzhou !== expectedGen) return false;
+          const hadSiblingBefore = Boolean(
+            this.store.getWereadCookie() || this.store.getXRawCredential(),
+          );
+          const prevAuthorized = this.viewAuthorized.xiaoyuzhou;
+          const nextEpoch = this.revokeViewAuthSynchronously("xiaoyuzhou");
+          const deviceId = getDeviceId(completed.credential.refreshToken);
+          try {
+            this.store.setXiaoyuzhouAuthState(
+              completed.credential,
+              completed.userInfo,
+              deviceId,
+            );
+          } catch (error) {
+            this.viewAuthEpoch.xiaoyuzhou -= 1;
+            this.viewAuthorized.xiaoyuzhou = prevAuthorized;
+            throw error;
+          }
+          this.xiaoyuzhouService.resetAccountEpoch();
+          this.xiaoyuzhouService.syncAuthState();
+          this.syncRecoveredSiblingService("xiaoyuzhou", hadSiblingBefore);
+          committedEpoch = nextEpoch;
+          return true;
+        });
+
+        if (
+          result.ok &&
+          committedEpoch !== null &&
+          this.viewAuthEpoch.xiaoyuzhou === committedEpoch
+        ) {
+          this.modalOpen = false;
+          this.updateViewLayout();
+          this.broadcastSnapshot();
+          const status = await this.reloadViewWithFreshEpoch("xiaoyuzhou", committedEpoch);
+          if (status === "ok" && this.viewAuthEpoch.xiaoyuzhou === committedEpoch) {
+            this.notifyShell("小宇宙登录成功");
+          } else if (status === "failed" && this.viewAuthEpoch.xiaoyuzhou === committedEpoch) {
+            this.notifyReloadFailed("xiaoyuzhou", "登录成功");
+          }
+          return result;
+        }
+        if (this.authGeneration.xiaoyuzhou !== expectedGen) {
           return { ok: false, canceled: true };
         }
         if (result.error && fromMenu) {
@@ -925,10 +985,6 @@ class TouchFishDesktopApp {
       if (!isDesktopAppId(target)) {
         return { ok: false, error: "不支持的应用标识" };
       }
-      if (target === "xiaoyuzhou") {
-        this.mainWindow?.webContents.send("touchfish:shell:open-settings", "xiaoyuzhou");
-        return { ok: true };
-      }
       return this.openLogin(target);
     });
 
@@ -993,47 +1049,6 @@ class TouchFishDesktopApp {
         this.notifyReloadFailed("x", "登录信息已保存");
       }
       return { ok: true };
-    });
-
-    ipcMain.handle("touchfish:shell:xiaoyuzhou-send-code", async (event, phoneNumber: unknown) => {
-      this.assertShellSender(event);
-      const phone = typeof phoneNumber === "string" ? phoneNumber.trim() : "";
-      if (!/^\d{11}$/.test(phone)) {
-        return { ok: false, error: "请输入正确的 11 位手机号" };
-      }
-      try {
-        const result = await this.xiaoyuzhouService.sendSmsCode(phone);
-        if (result.code === 0) return { ok: true };
-        return { ok: false, error: result.message || "验证码发送失败，请稍后重试" };
-      } catch {
-        return { ok: false, error: "验证码发送失败，请稍后重试" };
-      }
-    });
-
-    ipcMain.handle("touchfish:shell:xiaoyuzhou-login-sms", async (event, payload: unknown) => {
-      this.assertShellSender(event);
-      const record = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
-      const phone = typeof record.phoneNumber === "string" ? record.phoneNumber.trim() : "";
-      const verifyCode = typeof record.verifyCode === "string" ? record.verifyCode.trim() : "";
-      if (!/^\d{11}$/.test(phone)) {
-        return { ok: false, error: "请输入正确的 11 位手机号" };
-      }
-      if (!/^\d{4,6}$/.test(verifyCode)) {
-        return { ok: false, error: "请输入短信验证码" };
-      }
-      try {
-        const result = await this.xiaoyuzhouService.loginWithSms(phone, verifyCode);
-        if (result.code === 0 && result.data) {
-          this.modalOpen = false;
-          this.updateViewLayout();
-          this.broadcastSnapshot();
-          this.notifyShell("小宇宙登录成功");
-          return { ok: true, snapshot: this.getSnapshot() };
-        }
-        return { ok: false, error: result.message || "验证码不正确或已过期，请重新获取" };
-      } catch {
-        return { ok: false, error: "登录失败，请稍后重试" };
-      }
     });
 
     ipcMain.handle("touchfish:shell:clear-auth", async (event, target: unknown) => {
@@ -1335,6 +1350,7 @@ class TouchFishDesktopApp {
           const nextEpoch = this.revokeViewAuthSynchronously("xiaoyuzhou");
           void this.reloadViewWithFreshEpoch("xiaoyuzhou", nextEpoch);
         },
+        onOpenWebLogin: () => this.openLogin("xiaoyuzhou"),
         beforeRequest: () => this.syncSystemProxy(),
       });
 
