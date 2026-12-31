@@ -1,0 +1,27 @@
+desktop/src/main/index.ts
+  s_78fe9e4cf672e1::t_5e48f8d0a5708c 57-58,498,500,1150
+desktop/src/shell/icons/x.svg
+  s_78fe9e4cf672e1::t_183e8c1ddc14e1 1-7
+desktop/src/shell/icons/xiaoyuzhou.svg
+  s_78fe9e4cf672e1::t_d70bd666e887ec 1
+desktop/src/shell/index.html
+  s_78fe9e4cf672e1::t_fd86e0f86eb247 16,19,27,74-126,248
+desktop/src/shell/shell.js
+  s_78fe9e4cf672e1::t_e511df50fca95a 7,110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.14",
+  "base_commit_sha": "cf5fd9ebb4006bd58ef280e86218c02adc7b7f25",
+  "prompts": {},
+  "sessions": {
+    "s_78fe9e4cf672e1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cb09-8c57-7d82-bf93-7fdf554d74ac",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "AbnerSun <sunyujiejohn@sina.com>"
+    }
+  }
+}
