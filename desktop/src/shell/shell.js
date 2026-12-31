@@ -123,21 +123,37 @@
     el.btnPin.setAttribute("aria-pressed", String(snapshot.alwaysOnTop));
     el.btnPin.title = snapshot.alwaysOnTop ? "取消置顶 (⌘⇧P)" : "窗口置顶 (⌘⇧P)";
 
-    el.badgeWeread.textContent = snapshot.auth.weread ? "已登录" : "未登录";
-    el.badgeWeread.classList.toggle("online", snapshot.auth.weread);
-    el.btnLogoutWeread.hidden = !snapshot.auth.weread;
+    const syncAccountCard = (loggedIn, badgeEl, loginBtn, logoutBtn, defaultLabel) => {
+      badgeEl.textContent = loggedIn ? "已登录" : "未登录";
+      badgeEl.classList.toggle("online", loggedIn);
+      loginBtn.textContent = loggedIn ? "重新登录" : defaultLabel;
+      loginBtn.classList.toggle("btn-primary", !loggedIn);
+      loginBtn.classList.toggle("btn-subtle", loggedIn);
+      loginBtn.hidden = false;
+      logoutBtn.hidden = !loggedIn;
+    };
 
-    const xyzLoggedIn = Boolean(snapshot.auth.xiaoyuzhou);
-    el.badgeXiaoyuzhou.textContent = xyzLoggedIn
-      ? snapshot.auth.xiaoyuzhouNickname || "已登录"
-      : "未登录";
-    el.badgeXiaoyuzhou.classList.toggle("online", xyzLoggedIn);
-    el.btnLogoutXiaoyuzhou.hidden = !xyzLoggedIn;
-    el.btnLoginXiaoyuzhou.hidden = xyzLoggedIn;
-
-    el.badgeX.textContent = snapshot.auth.x ? "已登录" : "未登录";
-    el.badgeX.classList.toggle("online", snapshot.auth.x);
-    el.btnLogoutX.hidden = !snapshot.auth.x;
+    syncAccountCard(
+      Boolean(snapshot.auth.weread),
+      el.badgeWeread,
+      el.btnLoginWeread,
+      el.btnLogoutWeread,
+      "扫码登录",
+    );
+    syncAccountCard(
+      Boolean(snapshot.auth.xiaoyuzhou),
+      el.badgeXiaoyuzhou,
+      el.btnLoginXiaoyuzhou,
+      el.btnLogoutXiaoyuzhou,
+      "扫码 / 短信登录",
+    );
+    syncAccountCard(
+      Boolean(snapshot.auth.x),
+      el.badgeX,
+      el.btnLoginX,
+      el.btnLogoutX,
+      "网页登录",
+    );
 
     el.prefThemeDark.classList.toggle("active", !isLight);
     el.prefThemeLight.classList.toggle("active", isLight);
