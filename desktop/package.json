@@ -3,7 +3,7 @@
   "productName": "TouchFish",
   "version": "1.0.0",
   "private": true,
-  "description": "TouchFish 独立 macOS 桌面客户端（微信读书 + X）",
+  "description": "TouchFish 独立 macOS 桌面客户端（微信读书 · 小宇宙 · X）",
   "main": "dist/main.js",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",

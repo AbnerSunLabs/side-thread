@@ -3,7 +3,6 @@ dist
 node_modules
 .worktrees/
 .vscode-test/
-*.vsix
 temp
 scratch/
 
@@ -22,9 +21,6 @@ desktop/dist
 desktop/dist-test
 desktop/release
 
-# Old / current vsix names
-touchfish-*.vsix
-side-thread-*.vsix
 xapi/
 APIS/
 .claude/

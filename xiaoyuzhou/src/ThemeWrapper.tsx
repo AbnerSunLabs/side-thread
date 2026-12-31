@@ -14,6 +14,7 @@ const getTheme = () => {
 const ThemeWrapper = () => {
   const [isLightTheme, setIsLightTheme] = useState(getTheme());
   const fontSize = useFontSizeStore((state) => state.fontSize);
+  const setFontSize = useFontSizeStore((state) => state.setFontSize);
 
   useEffect(() => {
     document.documentElement.style.setProperty(
@@ -32,8 +33,19 @@ const ThemeWrapper = () => {
       attributeFilter: ["data-vscode-theme-kind"],
     });
 
-    return () => observer.disconnect();
-  }, []);
+    const handleMessage = (event: MessageEvent) => {
+      const data = event.data;
+      if (data?.command === "SET_CONFIG" && typeof data.payload?.fontSize === "number") {
+        setFontSize(data.payload.fontSize);
+      }
+    };
+    window.addEventListener("message", handleMessage);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("message", handleMessage);
+    };
+  }, [setFontSize]);
 
   const antdTheme = useMemo(
     () => ({

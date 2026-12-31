@@ -40,6 +40,7 @@ import { openWereadLoginWindow, openXLoginWindow } from "./authWindow";
 import { installAppMenu } from "./menu";
 import { WereadDesktopService, type WebviewMessage } from "../services/wereadService";
 import { XDesktopService } from "../services/xService";
+import { XiaoyuzhouDesktopService } from "../services/xiaoyuzhouService";
 import { downloadXImageWithSaveDialog } from "../services/imageDownload";
 
 const TOPBAR_HEIGHT = 48;
@@ -91,6 +92,39 @@ const X_ALLOWED_COMMANDS = new Set([
   "GETNEWBLOGRESULT",
   "X_DOWNLOAD_IMAGE",
 ]);
+
+const XIAOYUZHOU_ALLOWED_COMMANDS = new Set([
+  "TOGGLE_SHOW_IMG",
+  "SAVE_FONT_SIZE",
+  "SET_FONTSIZE",
+  "XIAOYUZHOU_SAVE_SCROLL_POSITION",
+  "XIAOYUZHOU_SEND_CODE",
+  "XIAOYUZHOU_LOGIN_WITH_SMS",
+  "XIAOYUZHOU_GET_USER_INFO",
+  "XIAOYUZHOU_LOGOUT",
+  "XIAOYUZHOU_GET_DISCOVERY_FEED",
+  "XIAOYUZHOU_GET_INBOX_LIST",
+  "XIAOYUZHOU_GET_PILOT_DISCOVERY_LIST",
+  "XIAOYUZHOU_GET_TOP_LIST",
+  "XIAOYUZHOU_SEARCH_PODCASTS",
+  "XIAOYUZHOU_GET_PODCAST_DETAIL",
+  "XIAOYUZHOU_GET_EPISODE_LIST",
+  "XIAOYUZHOU_GET_EPISODE_DETAIL",
+  "XIAOYUZHOU_GET_SUBSCRIPTIONS",
+  "XIAOYUZHOU_GET_EPISODE_TRANSCRIPT",
+  "XIAOYUZHOU_UPDATE_SUBSCRIPTION",
+  "XIAOYUZHOU_UPDATE_PLAYING_STATUS",
+]);
+
+function appLabel(target: DesktopAppId): string {
+  if (target === "weread") return "微信读书";
+  if (target === "xiaoyuzhou") return "小宇宙";
+  return "X";
+}
+
+function isDesktopAppId(value: unknown): value is DesktopAppId {
+  return value === "weread" || value === "xiaoyuzhou" || value === "x";
+}
 
 app.setName("TouchFish");
 
@@ -145,27 +179,35 @@ class TouchFishDesktopApp {
   private store!: DesktopStore;
   private mainWindow: BrowserWindow | null = null;
   private wereadView: WebContentsView | null = null;
+  private xiaoyuzhouView: WebContentsView | null = null;
   private xView: WebContentsView | null = null;
   private wereadService!: WereadDesktopService;
+  private xiaoyuzhouService!: XiaoyuzhouDesktopService;
   private xService!: XDesktopService;
   private modalOpen = false;
   private themeCss = "";
   private boundsSaveTimer: NodeJS.Timeout | null = null;
-  private lastAuthNotifyAt: Record<DesktopAppId, number> = { weread: 0, x: 0 };
-  private authGeneration: Record<DesktopAppId, number> = { weread: 0, x: 0 };
+  private lastAuthNotifyAt: Record<DesktopAppId, number> = { weread: 0, xiaoyuzhou: 0, x: 0 };
+  private authGeneration: Record<DesktopAppId, number> = { weread: 0, xiaoyuzhou: 0, x: 0 };
   private activeLoginWindow: Record<DesktopAppId, BrowserWindow | null> = {
     weread: null,
+    xiaoyuzhou: null,
     x: null,
   };
   private loginInProgress: Record<DesktopAppId, boolean> = {
     weread: false,
+    xiaoyuzhou: false,
     x: false,
   };
   // 按文档代次控制页面 IPC 资格：切号前同步吊销旧文档，仅新加载的 epoch 文档可通行
-  private viewAuthEpoch: Record<DesktopAppId, number> = { weread: 1, x: 1 };
-  private viewAuthorized: Record<DesktopAppId, boolean> = { weread: false, x: false };
+  private viewAuthEpoch: Record<DesktopAppId, number> = { weread: 1, xiaoyuzhou: 1, x: 1 };
+  private viewAuthorized: Record<DesktopAppId, boolean> = {
+    weread: false,
+    xiaoyuzhou: false,
+    x: false,
+  };
   // 按导航序号区分同代次内的替代导航（如 ⌘R / 切换图片），避免旧导航中止误报刷新失败
-  private viewNavSeq: Record<DesktopAppId, number> = { weread: 0, x: 0 };
+  private viewNavSeq: Record<DesktopAppId, number> = { weread: 0, xiaoyuzhou: 0, x: 0 };
   private readonly proxyBridge = new SystemProxyBridge();
   private isQuitting = false;
 
@@ -174,11 +216,11 @@ class TouchFishDesktopApp {
   }
 
   private notifyReloadFailed(target: DesktopAppId, actionLabel: string) {
-    const appLabel = target === "weread" ? "微信读书" : "X";
+    const label = appLabel(target);
     const isActive =
       this.store.getPreferences().activeApp === target && !this.modalOpen;
-    const hint = isActive ? "请按 ⌘R 刷新" : `请切换到${appLabel}后按 ⌘R 刷新`;
-    this.notifyShell(`${appLabel}${actionLabel}，但页面刷新失败，${hint}`, "error");
+    const hint = isActive ? "请按 ⌘R 刷新" : `请切换到${label}后按 ⌘R 刷新`;
+    this.notifyShell(`${label}${actionLabel}，但页面刷新失败，${hint}`, "error");
   }
 
   private get distRoot(): string {
@@ -246,12 +288,17 @@ class TouchFishDesktopApp {
     const now = Date.now();
     if (now - this.lastAuthNotifyAt[target] < 3000) return;
     this.lastAuthNotifyAt[target] = now;
-    const label = target === "weread" ? "微信读书" : "X";
-    this.notifyShell(reason || `请先登录${label}`, "error", target);
+    this.notifyShell(reason || `请先登录${appLabel(target)}`, "error", target);
+  }
+
+  private getView(target: DesktopAppId): WebContentsView | null {
+    if (target === "weread") return this.wereadView;
+    if (target === "xiaoyuzhou") return this.xiaoyuzhouView;
+    return this.xView;
   }
 
   private sendToView(target: DesktopAppId, message: WebviewMessage) {
-    const view = target === "weread" ? this.wereadView : this.xView;
+    const view = this.getView(target);
     if (!view || view.webContents.isDestroyed()) return;
     view.webContents.send("touchfish:webview:reply", message);
   }
@@ -272,7 +319,7 @@ class TouchFishDesktopApp {
     if (this.viewAuthEpoch[target] !== epoch) return "superseded";
     const navSeq = ++this.viewNavSeq[target];
     this.store.setScrollPosition(target, 0);
-    const view = target === "weread" ? this.wereadView : this.xView;
+    const view = this.getView(target);
     if (!view || view.webContents.isDestroyed()) return "superseded";
     try {
       await view.webContents.session.clearStorageData({
@@ -308,28 +355,26 @@ class TouchFishDesktopApp {
     hadSiblingAuthBefore: boolean,
   ) {
     if (hadSiblingAuthBefore) return;
-    if (changedTarget === "x") {
+    const recover = (target: DesktopAppId, apply: () => void) => {
+      const nextEpoch = this.revokeViewAuthSynchronously(target);
+      apply();
+      void this.reloadViewWithFreshEpoch(target, nextEpoch).then(status => {
+        if (status === "failed" && this.viewAuthEpoch[target] === nextEpoch) {
+          this.notifyReloadFailed(target, "凭据已恢复");
+        }
+      });
+    };
+    if (changedTarget !== "weread") {
       const recoveredWeread = this.store.getWereadCookie();
-      if (recoveredWeread) {
-        const nextEpoch = this.revokeViewAuthSynchronously("weread");
-        this.wereadService.syncCookie(recoveredWeread);
-        void this.reloadViewWithFreshEpoch("weread", nextEpoch).then(status => {
-          if (status === "failed" && this.viewAuthEpoch.weread === nextEpoch) {
-            this.notifyReloadFailed("weread", "凭据已恢复");
-          }
-        });
-      }
-    } else {
+      if (recoveredWeread) recover("weread", () => this.wereadService.syncCookie(recoveredWeread));
+    }
+    if (changedTarget !== "xiaoyuzhou") {
+      const recoveredXyz = this.store.getXiaoyuzhouAuthState().credential;
+      if (recoveredXyz) recover("xiaoyuzhou", () => this.xiaoyuzhouService.syncAuthState());
+    }
+    if (changedTarget !== "x") {
       const recoveredX = this.store.getXRawCredential();
-      if (recoveredX) {
-        const nextEpoch = this.revokeViewAuthSynchronously("x");
-        this.xService.notifyCredentialChanged();
-        void this.reloadViewWithFreshEpoch("x", nextEpoch).then(status => {
-          if (status === "failed" && this.viewAuthEpoch.x === nextEpoch) {
-            this.notifyReloadFailed("x", "凭据已恢复");
-          }
-        });
-      }
+      if (recoveredX) recover("x", () => this.xService.notifyCredentialChanged());
     }
   }
 
@@ -346,7 +391,7 @@ class TouchFishDesktopApp {
       try {
         const parsed = new URL(request.url);
         const host = parsed.hostname;
-        if (host !== "weread" && host !== "x") {
+        if (host !== "weread" && host !== "xiaoyuzhou" && host !== "x") {
           return new Response("Not Found", { status: 404 });
         }
 
@@ -376,7 +421,7 @@ class TouchFishDesktopApp {
           });
         }
 
-        const rootDir = this.getAppStaticRoot(host);
+        const rootDir = this.getAppStaticRoot(host as DesktopAppId);
         const resolved = resolveStaticAssetPath(rootDir, parsed.pathname);
         if (!resolved) {
           return new Response("Not Found", { status: 404 });
@@ -393,7 +438,7 @@ class TouchFishDesktopApp {
             status: 200,
             headers: {
               "content-type": mime,
-              "content-security-policy": getWebviewCsp(host),
+              "content-security-policy": getWebviewCsp(host as DesktopAppId),
               "cache-control": "no-store",
             },
           });
@@ -482,9 +527,16 @@ class TouchFishDesktopApp {
       if (savedScroll > 0) {
         this.sendToView(target, {
           command:
-            target === "weread" ? "WEREAD_RESTORE_SCROLL_POSITION" : "RESTORE_SCROLL_POSITION",
+            target === "weread"
+              ? "WEREAD_RESTORE_SCROLL_POSITION"
+              : target === "xiaoyuzhou"
+                ? "XIAOYUZHOU_RESTORE_SCROLL_POSITION"
+                : "RESTORE_SCROLL_POSITION",
           payload: savedScroll,
         });
+      }
+      if (target === "xiaoyuzhou") {
+        this.xiaoyuzhouService.syncAuthState();
       }
     });
 
@@ -507,11 +559,17 @@ class TouchFishDesktopApp {
 
     const active = this.store.getPreferences().activeApp;
     const showWeread = !this.modalOpen && active === "weread";
+    const showXiaoyuzhou = !this.modalOpen && active === "xiaoyuzhou";
     const showX = !this.modalOpen && active === "x";
 
     if (this.wereadView && !this.wereadView.webContents.isDestroyed()) {
       this.wereadView.setBounds(bounds);
       this.wereadView.setVisible(showWeread);
+    }
+    // 切标签只改可见性，不销毁小宇宙视图，保证后台继续播客
+    if (this.xiaoyuzhouView && !this.xiaoyuzhouView.webContents.isDestroyed()) {
+      this.xiaoyuzhouView.setBounds(bounds);
+      this.xiaoyuzhouView.setVisible(showXiaoyuzhou);
     }
     if (this.xView && !this.xView.webContents.isDestroyed()) {
       this.xView.setBounds(bounds);
@@ -556,14 +614,18 @@ class TouchFishDesktopApp {
       this.mainWindow?.setBackgroundColor(bg);
     }
     this.wereadView?.setBackgroundColor(bg);
+    this.xiaoyuzhouView?.setBackgroundColor(bg);
     this.xView?.setBackgroundColor(bg);
     this.sendToView("weread", { command: "TOUCHFISH_SET_THEME", payload: theme });
+    this.sendToView("xiaoyuzhou", { command: "TOUCHFISH_SET_THEME", payload: theme });
     this.sendToView("x", { command: "TOUCHFISH_SET_THEME", payload: theme });
     this.broadcastSnapshot();
   }
 
   private setShowImg(showImg: boolean) {
     this.store.updatePreferences({ showImg });
+    this.sendToView("weread", { command: "SET_CONFIG", payload: { showImg } });
+    this.sendToView("xiaoyuzhou", { command: "SET_CONFIG", payload: { showImg } });
     const xEpoch = this.viewAuthEpoch.x;
     this.viewNavSeq.x += 1;
     this.xView?.webContents.loadURL(this.getViewUrl("x", xEpoch)).catch(() => {});
@@ -573,6 +635,10 @@ class TouchFishDesktopApp {
   private setFontSize(fontSize: number) {
     const prefs = this.store.updatePreferences({ fontSize });
     this.sendToView("weread", {
+      command: "SET_CONFIG",
+      payload: { fontSize: prefs.fontSize },
+    });
+    this.sendToView("xiaoyuzhou", {
       command: "SET_CONFIG",
       payload: { fontSize: prefs.fontSize },
     });
@@ -594,13 +660,17 @@ class TouchFishDesktopApp {
     if (active === "weread") {
       void this.wereadService.stopSession();
     }
-    const view = active === "weread" ? this.wereadView : this.xView;
+    const view = this.getView(active);
     const epoch = this.viewAuthEpoch[active];
     this.viewNavSeq[active] += 1;
     view?.webContents.loadURL(this.getViewUrl(active, epoch)).catch(() => {});
   }
 
   private async openLogin(target: DesktopAppId, fromMenu = false) {
+    if (target === "xiaoyuzhou") {
+      this.mainWindow?.webContents.send("touchfish:shell:open-settings", "xiaoyuzhou");
+      return { ok: true };
+    }
     const existing = this.activeLoginWindow[target];
     if (existing && !existing.isDestroyed()) {
       existing.focus();
@@ -734,7 +804,7 @@ class TouchFishDesktopApp {
 
     ipcMain.handle("touchfish:shell:switch-app", (event, target: unknown) => {
       this.assertShellSender(event);
-      if (target !== "weread" && target !== "x") {
+      if (!isDesktopAppId(target)) {
         throw new Error("不支持的应用标识");
       }
       this.switchApp(target);
@@ -852,8 +922,12 @@ class TouchFishDesktopApp {
 
     ipcMain.handle("touchfish:shell:open-login", async (event, target: unknown) => {
       this.assertShellSender(event);
-      if (target !== "weread" && target !== "x") {
+      if (!isDesktopAppId(target)) {
         return { ok: false, error: "不支持的应用标识" };
+      }
+      if (target === "xiaoyuzhou") {
+        this.mainWindow?.webContents.send("touchfish:shell:open-settings", "xiaoyuzhou");
+        return { ok: true };
       }
       return this.openLogin(target);
     });
@@ -921,9 +995,50 @@ class TouchFishDesktopApp {
       return { ok: true };
     });
 
+    ipcMain.handle("touchfish:shell:xiaoyuzhou-send-code", async (event, phoneNumber: unknown) => {
+      this.assertShellSender(event);
+      const phone = typeof phoneNumber === "string" ? phoneNumber.trim() : "";
+      if (!/^\d{11}$/.test(phone)) {
+        return { ok: false, error: "请输入有效的 11 位手机号" };
+      }
+      try {
+        const result = await this.xiaoyuzhouService.sendSmsCode(phone);
+        if (result.code === 0) return { ok: true };
+        return { ok: false, error: result.message || "验证码发送失败" };
+      } catch {
+        return { ok: false, error: "验证码发送失败" };
+      }
+    });
+
+    ipcMain.handle("touchfish:shell:xiaoyuzhou-login-sms", async (event, payload: unknown) => {
+      this.assertShellSender(event);
+      const record = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
+      const phone = typeof record.phoneNumber === "string" ? record.phoneNumber.trim() : "";
+      const verifyCode = typeof record.verifyCode === "string" ? record.verifyCode.trim() : "";
+      if (!/^\d{11}$/.test(phone)) {
+        return { ok: false, error: "请输入有效的 11 位手机号" };
+      }
+      if (!/^\d{4,6}$/.test(verifyCode)) {
+        return { ok: false, error: "请输入短信验证码" };
+      }
+      try {
+        const result = await this.xiaoyuzhouService.loginWithSms(phone, verifyCode);
+        if (result.code === 0 && result.data) {
+          this.modalOpen = false;
+          this.updateViewLayout();
+          this.broadcastSnapshot();
+          this.notifyShell("小宇宙登录成功");
+          return { ok: true, snapshot: this.getSnapshot() };
+        }
+        return { ok: false, error: result.message || "验证码错误或已过期" };
+      } catch {
+        return { ok: false, error: "小宇宙登录失败，请稍后重试" };
+      }
+    });
+
     ipcMain.handle("touchfish:shell:clear-auth", async (event, target: unknown) => {
       this.assertShellSender(event);
-      if (target !== "weread" && target !== "x") {
+      if (!isDesktopAppId(target)) {
         return { ok: false, error: "不支持的应用标识" };
       }
 
@@ -931,13 +1046,17 @@ class TouchFishDesktopApp {
       this.closeActiveLoginWindow(target);
       const hadSiblingBefore =
         target === "weread"
-          ? Boolean(this.store.getXRawCredential())
-          : Boolean(this.store.getWereadCookie());
+          ? Boolean(this.store.getXRawCredential() || this.store.getXiaoyuzhouAuthState().credential)
+          : target === "x"
+            ? Boolean(this.store.getWereadCookie() || this.store.getXiaoyuzhouAuthState().credential)
+            : Boolean(this.store.getWereadCookie() || this.store.getXRawCredential());
       const prevAuthorized = this.viewAuthorized[target];
       const nextEpoch = this.revokeViewAuthSynchronously(target);
       try {
         if (target === "weread") {
           this.store.clearWereadCredential();
+        } else if (target === "xiaoyuzhou") {
+          this.store.clearXiaoyuzhouCredential();
         } else {
           this.store.clearXCredential();
         }
@@ -954,6 +1073,8 @@ class TouchFishDesktopApp {
 
       if (target === "weread") {
         this.wereadService.syncCookie("");
+      } else if (target === "xiaoyuzhou") {
+        this.xiaoyuzhouService.syncClearedAuth();
       } else {
         this.xService.notifyCredentialChanged();
       }
@@ -961,9 +1082,9 @@ class TouchFishDesktopApp {
       this.broadcastSnapshot();
 
       const status = await this.reloadViewWithFreshEpoch(target, nextEpoch);
-      const appLabel = target === "weread" ? "微信读书" : "X";
+      const label = appLabel(target);
       if (status === "ok" && this.viewAuthEpoch[target] === nextEpoch) {
-        this.notifyShell(`已清除${appLabel}登录状态`);
+        this.notifyShell(`已清除${label}登录状态`);
       } else if (status === "failed" && this.viewAuthEpoch[target] === nextEpoch) {
         this.notifyReloadFailed(target, "登录状态已清除");
       }
@@ -977,6 +1098,8 @@ class TouchFishDesktopApp {
       let sourceApp: DesktopAppId | null = null;
       if (this.wereadView && event.sender === this.wereadView.webContents) {
         sourceApp = "weread";
+      } else if (this.xiaoyuzhouView && event.sender === this.xiaoyuzhouView.webContents) {
+        sourceApp = "xiaoyuzhou";
       } else if (this.xView && event.sender === this.xView.webContents) {
         sourceApp = "x";
       }
@@ -987,7 +1110,11 @@ class TouchFishDesktopApp {
       if (!this.isFrameAuthorizedForApp(sourceApp, frameUrl)) return;
 
       const allowlist =
-        sourceApp === "weread" ? WEREAD_ALLOWED_COMMANDS : X_ALLOWED_COMMANDS;
+        sourceApp === "weread"
+          ? WEREAD_ALLOWED_COMMANDS
+          : sourceApp === "xiaoyuzhou"
+            ? XIAOYUZHOU_ALLOWED_COMMANDS
+            : X_ALLOWED_COMMANDS;
       if (!allowlist.has(message.command)) return;
 
       if (message.command === "TOGGLE_SHOW_IMG") {
@@ -997,25 +1124,22 @@ class TouchFishDesktopApp {
         this.broadcastSnapshot();
         return;
       }
-      if (message.command === "SAVE_FONT_SIZE") {
+      if (message.command === "SAVE_FONT_SIZE" || message.command === "SET_FONTSIZE") {
         const prefs = this.store.updatePreferences({ fontSize: Number(message.payload) });
-        if (sourceApp === "x") {
-          this.sendToView("weread", {
+        (["weread", "xiaoyuzhou", "x"] as DesktopAppId[]).forEach((appId) => {
+          if (appId === sourceApp) return;
+          this.sendToView(appId, {
             command: "SET_CONFIG",
             payload: { fontSize: prefs.fontSize },
           });
-        } else {
-          this.sendToView("x", {
-            command: "SET_CONFIG",
-            payload: { fontSize: prefs.fontSize },
-          });
-        }
+        });
         this.broadcastSnapshot();
         return;
       }
       if (
         message.command === "WEREAD_SAVE_SCROLL_POSITION" ||
-        message.command === "SAVE_SCROLL_POSITION"
+        message.command === "SAVE_SCROLL_POSITION" ||
+        message.command === "XIAOYUZHOU_SAVE_SCROLL_POSITION"
       ) {
         this.store.setScrollPosition(sourceApp, Number(message.payload) || 0);
         return;
@@ -1023,6 +1147,8 @@ class TouchFishDesktopApp {
 
       if (sourceApp === "weread") {
         void this.wereadService.handleMessage(message);
+      } else if (sourceApp === "xiaoyuzhou") {
+        void this.xiaoyuzhouService.handleMessage(message);
       } else {
         void this.xService.handleMessage(message);
       }
@@ -1103,8 +1229,10 @@ class TouchFishDesktopApp {
     });
 
     this.wereadView = this.createWebview("weread");
+    this.xiaoyuzhouView = this.createWebview("xiaoyuzhou");
     this.xView = this.createWebview("x");
     this.mainWindow.contentView.addChildView(this.wereadView);
+    this.mainWindow.contentView.addChildView(this.xiaoyuzhouView);
     this.mainWindow.contentView.addChildView(this.xView);
 
     this.mainWindow.on("resize", () => {
@@ -1120,15 +1248,21 @@ class TouchFishDesktopApp {
     this.mainWindow.on("closed", () => {
       this.modalOpen = false;
       this.viewAuthorized.weread = false;
+      this.viewAuthorized.xiaoyuzhou = false;
       this.viewAuthorized.x = false;
       void this.wereadService.dispose();
+      this.xiaoyuzhouService.pause();
       if (this.wereadView && !this.wereadView.webContents.isDestroyed()) {
         this.wereadView.webContents.close();
+      }
+      if (this.xiaoyuzhouView && !this.xiaoyuzhouView.webContents.isDestroyed()) {
+        this.xiaoyuzhouView.webContents.close();
       }
       if (this.xView && !this.xView.webContents.isDestroyed()) {
         this.xView.webContents.close();
       }
       this.wereadView = null;
+      this.xiaoyuzhouView = null;
       this.xView = null;
       this.mainWindow = null;
     });
@@ -1183,6 +1317,27 @@ class TouchFishDesktopApp {
         onAuthRequired: (reason) => this.notifyAuthRequired("weread", reason),
       });
 
+      this.xiaoyuzhouService = new XiaoyuzhouDesktopService({
+        getAuthState: () => this.store.getXiaoyuzhouAuthState(),
+        saveAuthState: (credential, userInfo, deviceId) => {
+          this.store.setXiaoyuzhouAuthState(credential, userInfo, deviceId);
+          this.broadcastSnapshot();
+        },
+        clearAuthState: () => {
+          this.store.clearXiaoyuzhouCredential();
+          this.broadcastSnapshot();
+        },
+        postMessage: (msg) => this.sendToView("xiaoyuzhou", msg),
+        notify: (text, level) => this.notifyShell(text, level),
+        onAuthRequired: (reason) => this.notifyAuthRequired("xiaoyuzhou", reason),
+        onAuthChanged: () => this.broadcastSnapshot(),
+        onWebviewLogout: () => {
+          const nextEpoch = this.revokeViewAuthSynchronously("xiaoyuzhou");
+          void this.reloadViewWithFreshEpoch("xiaoyuzhou", nextEpoch);
+        },
+        beforeRequest: () => this.syncSystemProxy(),
+      });
+
       this.xService = new XDesktopService({
         getRawCredential: () => this.store.getXRawCredential(),
         postMessage: (msg) => this.sendToView("x", msg),
@@ -1224,8 +1379,14 @@ class TouchFishDesktopApp {
           this.mainWindow?.webContents.send("touchfish:shell:open-settings", focusApp);
         },
         openLogin: (target) => {
+          if (target === "xiaoyuzhou") {
+            this.mainWindow?.webContents.send("touchfish:shell:open-settings", "xiaoyuzhou");
+            return;
+          }
           void this.openLogin(target, true);
         },
+        xiaoyuzhouPlayPause: () => this.xiaoyuzhouService.sendPlayPauseCommand(),
+        xiaoyuzhouNextEpisode: () => this.xiaoyuzhouService.sendNextEpisodeCommand(),
       });
 
       if (this.store.hasCredentialLoadError()) {

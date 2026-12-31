@@ -9,6 +9,8 @@ export interface MenuActions {
   adjustFontSize: (delta: number) => void;
   openSettings: (focusApp?: DesktopAppId) => void;
   openLogin: (target: DesktopAppId) => void;
+  xiaoyuzhouPlayPause: () => void;
+  xiaoyuzhouNextEpisode: () => void;
 }
 
 export function installAppMenu(actions: MenuActions) {
@@ -58,9 +60,23 @@ export function installAppMenu(actions: MenuActions) {
           click: () => actions.switchApp("weread"),
         },
         {
-          label: "切换到 X",
+          label: "切换到小宇宙",
           accelerator: "CmdOrCtrl+2",
+          click: () => actions.switchApp("xiaoyuzhou"),
+        },
+        {
+          label: "切换到 X",
+          accelerator: "CmdOrCtrl+3",
           click: () => actions.switchApp("x"),
+        },
+        { type: "separator" },
+        {
+          label: "小宇宙播放 / 暂停",
+          click: () => actions.xiaoyuzhouPlayPause(),
+        },
+        {
+          label: "小宇宙下一集",
+          click: () => actions.xiaoyuzhouNextEpisode(),
         },
         { type: "separator" },
         {
@@ -97,6 +113,10 @@ export function installAppMenu(actions: MenuActions) {
         {
           label: "登录微信读书",
           click: () => actions.openLogin("weread"),
+        },
+        {
+          label: "登录小宇宙",
+          click: () => actions.openLogin("xiaoyuzhou"),
         },
         {
           label: "登录 X",

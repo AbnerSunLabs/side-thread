@@ -91,6 +91,7 @@ export function sanitizeErrorMessage(error: unknown, fallback = "请求失败"):
   return raw
     .replace(/(wr_skey|wr_rt|auth_token|ct0|authorization)=[^;\s]+/gi, "$1=***")
     .replace(/Bearer\s+[A-Za-z0-9._~+/=%-]+/gi, "Bearer ***")
+    .replace(/(x-jike-access-token|x-jike-refresh-token|accessToken|refreshToken)[=:]\s*[^;\s,}"]+/gi, "$1=***")
     .replace(/\/(?:Users|home|private|var|tmp)\/[^\s'"]+/g, "<local-path>");
 }
 

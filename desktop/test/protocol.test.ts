@@ -55,6 +55,7 @@ test("injectDesktopHtml uses external bootstrap/theme links and per-app strict C
   assert.equal(/<script(?![^>]*\bsrc=)/i.test(html), false);
 
   const wereadCsp = getWebviewCsp("weread");
+  const xiaoyuzhouCsp = getWebviewCsp("xiaoyuzhou");
   const xCsp = getWebviewCsp("x");
   assert.match(wereadCsp, /script-src 'self'/);
   assert.match(wereadCsp, /img-src 'self' https:\/\/\*\.weread\.qq\.com/);
@@ -63,6 +64,11 @@ test("injectDesktopHtml uses external bootstrap/theme links and per-app strict C
   assert.equal(/\bhttps:\s/.test(wereadCsp), false);
   assert.match(wereadCsp, /media-src 'none'/);
   assert.match(wereadCsp, /connect-src 'none'/);
+  assert.match(xiaoyuzhouCsp, /script-src 'self'/);
+  assert.match(xiaoyuzhouCsp, /img-src 'self' https: data: blob:/);
+  assert.match(xiaoyuzhouCsp, /media-src 'self' https: blob:/);
+  assert.match(xiaoyuzhouCsp, /connect-src 'none'/);
+  assert.equal(xiaoyuzhouCsp.includes("http:"), false);
   assert.match(xCsp, /img-src 'self' https:\/\/\*\.twimg\.com/);
   assert.equal(/\bhttps:\s/.test(xCsp), false);
 

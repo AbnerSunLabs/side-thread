@@ -9,6 +9,7 @@ interface FontSizeState {
   fontSize: number;
   increase: () => void;
   decrease: () => void;
+  setFontSize: (size: number) => void;
 }
 
 export const useFontSizeStore = create<FontSizeState>()(
@@ -32,6 +33,11 @@ export const useFontSizeStore = create<FontSizeState>()(
           command: "SET_FONTSIZE",
           payload: newSize,
         });
+      },
+
+      setFontSize: (size: number) => {
+        const clamped = Math.min(24, Math.max(12, Math.round(size)));
+        set({ fontSize: clamped });
       },
     }),
     {

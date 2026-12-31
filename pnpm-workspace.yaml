@@ -4,7 +4,6 @@ packages:
   - "x"
   - "desktop"
 allowBuilds:
-  "@vscode/vsce-sign": true
   bufferutil: true
   canvas: true
   electron: true

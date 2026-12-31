@@ -12,19 +12,29 @@
     btnPin: document.getElementById("btnPin"),
     btnMore: document.getElementById("btnMore"),
     railWeread: document.getElementById("railWeread"),
+    railXiaoyuzhou: document.getElementById("railXiaoyuzhou"),
     railX: document.getElementById("railX"),
     stagePlaceholder: document.getElementById("stagePlaceholder"),
     settingsPanel: document.getElementById("settingsPanel"),
     btnCloseSettings: document.getElementById("btnCloseSettings"),
     cardWeread: document.getElementById("cardWeread"),
+    cardXiaoyuzhou: document.getElementById("cardXiaoyuzhou"),
     cardX: document.getElementById("cardX"),
     badgeWeread: document.getElementById("badgeWeread"),
+    badgeXiaoyuzhou: document.getElementById("badgeXiaoyuzhou"),
     badgeX: document.getElementById("badgeX"),
     btnLoginWeread: document.getElementById("btnLoginWeread"),
+    btnLoginXiaoyuzhou: document.getElementById("btnLoginXiaoyuzhou"),
     btnLoginX: document.getElementById("btnLoginX"),
     btnToggleManualX: document.getElementById("btnToggleManualX"),
     btnLogoutWeread: document.getElementById("btnLogoutWeread"),
+    btnLogoutXiaoyuzhou: document.getElementById("btnLogoutXiaoyuzhou"),
     btnLogoutX: document.getElementById("btnLogoutX"),
+    formXiaoyuzhouSms: document.getElementById("formXiaoyuzhouSms"),
+    inputXyzPhone: document.getElementById("inputXyzPhone"),
+    inputXyzCode: document.getElementById("inputXyzCode"),
+    btnSendXyzCode: document.getElementById("btnSendXyzCode"),
+    btnSubmitXyzLogin: document.getElementById("btnSubmitXyzLogin"),
     formManualX: document.getElementById("formManualX"),
     inputXCookie: document.getElementById("inputXCookie"),
     inputXAuth: document.getElementById("inputXAuth"),
@@ -43,12 +53,19 @@
   let highlightedApp = null;
   let noticeTimer = null;
   let pendingAuthApp = null;
+  let xyzCountdown = 0;
+  let xyzCountdownTimer = null;
 
   function clearManualInputs(target) {
     if (!target || target === "x") {
       el.inputXCookie.value = "";
       el.inputXAuth.value = "";
       el.formManualX.hidden = true;
+    }
+    if (!target || target === "xiaoyuzhou") {
+      el.inputXyzPhone.value = "";
+      el.inputXyzCode.value = "";
+      el.formXiaoyuzhouSms.hidden = true;
     }
   }
 
@@ -75,6 +92,7 @@
     el.stagePlaceholder.hidden = settingsOpen;
     el.btnMore.setAttribute("aria-pressed", String(settingsOpen));
     el.cardWeread.classList.toggle("is-highlighted", settingsOpen && highlightedApp === "weread");
+    el.cardXiaoyuzhou.classList.toggle("is-highlighted", settingsOpen && highlightedApp === "xiaoyuzhou");
     el.cardX.classList.toggle("is-highlighted", settingsOpen && highlightedApp === "x");
     if (!settingsOpen) {
       highlightedApp = null;
@@ -104,11 +122,16 @@
     el.btnTheme.setAttribute("aria-label", isLight ? "切换深色" : "切换浅色");
 
     el.glassCapsule.setAttribute("data-active", snapshot.activeApp);
-    const isWeread = snapshot.activeApp === "weread";
-    el.railWeread.classList.toggle("active", isWeread);
-    el.railWeread.setAttribute("aria-selected", String(isWeread));
-    el.railX.classList.toggle("active", !isWeread);
-    el.railX.setAttribute("aria-selected", String(!isWeread));
+    const rails = [
+      [el.railWeread, "weread"],
+      [el.railXiaoyuzhou, "xiaoyuzhou"],
+      [el.railX, "x"],
+    ];
+    rails.forEach(([btn, app]) => {
+      const active = snapshot.activeApp === app;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
 
     el.btnPin.classList.toggle("is-active", snapshot.alwaysOnTop);
     el.btnPin.setAttribute("aria-pressed", String(snapshot.alwaysOnTop));
@@ -117,6 +140,15 @@
     el.badgeWeread.textContent = snapshot.auth.weread ? "已登录" : "未登录";
     el.badgeWeread.classList.toggle("online", snapshot.auth.weread);
     el.btnLogoutWeread.hidden = !snapshot.auth.weread;
+
+    const xyzLoggedIn = Boolean(snapshot.auth.xiaoyuzhou);
+    el.badgeXiaoyuzhou.textContent = xyzLoggedIn
+      ? snapshot.auth.xiaoyuzhouNickname || "已登录"
+      : "未登录";
+    el.badgeXiaoyuzhou.classList.toggle("online", xyzLoggedIn);
+    el.btnLogoutXiaoyuzhou.hidden = !xyzLoggedIn;
+    el.btnLoginXiaoyuzhou.hidden = xyzLoggedIn;
+    if (xyzLoggedIn) el.formXiaoyuzhouSms.hidden = true;
 
     el.badgeX.textContent = snapshot.auth.x ? "已登录" : "未登录";
     el.badgeX.classList.toggle("online", snapshot.auth.x);
@@ -151,6 +183,12 @@
   el.railWeread.addEventListener("click", async () => {
     hideNotice();
     snapshot = await api.switchApp("weread");
+    render();
+  });
+
+  el.railXiaoyuzhou.addEventListener("click", async () => {
+    hideNotice();
+    snapshot = await api.switchApp("xiaoyuzhou");
     render();
   });
 
@@ -194,6 +232,67 @@
   el.btnLoginWeread.addEventListener("click", () => void runLogin("weread"));
   el.btnLoginX.addEventListener("click", () => void runLogin("x"));
 
+  el.btnLoginXiaoyuzhou.addEventListener("click", () => {
+    el.formXiaoyuzhouSms.hidden = !el.formXiaoyuzhouSms.hidden;
+    if (!el.formXiaoyuzhouSms.hidden) el.inputXyzPhone.focus();
+  });
+
+  el.btnSendXyzCode.addEventListener("click", async () => {
+    const phone = el.inputXyzPhone.value.replace(/\D/g, "").slice(0, 11);
+    el.inputXyzPhone.value = phone;
+    if (phone.length !== 11) {
+      showNotice("请输入有效的 11 位手机号", "error");
+      return;
+    }
+    el.btnSendXyzCode.disabled = true;
+    try {
+      const res = await api.sendXiaoyuzhouCode(phone);
+      if (!res.ok) {
+        showNotice(res.error || "验证码发送失败", "error");
+        el.btnSendXyzCode.disabled = false;
+        return;
+      }
+      showNotice("验证码已发送");
+      xyzCountdown = 60;
+      el.btnSendXyzCode.textContent = `${xyzCountdown}s`;
+      if (xyzCountdownTimer) clearInterval(xyzCountdownTimer);
+      xyzCountdownTimer = setInterval(() => {
+        xyzCountdown -= 1;
+        if (xyzCountdown <= 0) {
+          clearInterval(xyzCountdownTimer);
+          xyzCountdownTimer = null;
+          el.btnSendXyzCode.disabled = false;
+          el.btnSendXyzCode.textContent = "获取验证码";
+          return;
+        }
+        el.btnSendXyzCode.textContent = `${xyzCountdown}s`;
+      }, 1000);
+    } catch {
+      el.btnSendXyzCode.disabled = false;
+      showNotice("验证码发送失败", "error");
+    }
+  });
+
+  el.formXiaoyuzhouSms.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const phone = el.inputXyzPhone.value.replace(/\D/g, "").slice(0, 11);
+    const code = el.inputXyzCode.value.replace(/\D/g, "").slice(0, 6);
+    el.btnSubmitXyzLogin.disabled = true;
+    try {
+      const res = await api.loginXiaoyuzhouSms(phone, code);
+      if (!res.ok) {
+        showNotice(res.error || "登录失败", "error");
+        return;
+      }
+      clearManualInputs("xiaoyuzhou");
+      if (res.snapshot) snapshot = res.snapshot;
+      else snapshot = await api.getSnapshot();
+      render();
+    } finally {
+      el.btnSubmitXyzLogin.disabled = false;
+    }
+  });
+
   el.btnToggleManualX.addEventListener("click", () => {
     el.formManualX.hidden = !el.formManualX.hidden;
     if (!el.formManualX.hidden) el.inputXCookie.focus();
@@ -221,6 +320,17 @@
       return;
     }
     clearManualInputs("weread");
+    if (res.snapshot) snapshot = res.snapshot;
+    render();
+  });
+
+  el.btnLogoutXiaoyuzhou.addEventListener("click", async () => {
+    const res = await api.clearAuth("xiaoyuzhou");
+    if (!res.ok) {
+      showNotice(res.error || "清除登录状态失败", "error");
+      return;
+    }
+    clearManualInputs("xiaoyuzhou");
     if (res.snapshot) snapshot = res.snapshot;
     render();
   });

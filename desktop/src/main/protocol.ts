@@ -15,11 +15,15 @@ export function getWebviewCsp(target: DesktopAppId): string {
   const imgSrc =
     target === "weread"
       ? "img-src 'self' https://*.weread.qq.com https://weread.qq.com https://*.qq.com https://qq.com https://*.qpic.cn https://qpic.cn https://*.gtimg.cn https://gtimg.cn https://*.qlogo.cn https://qlogo.cn https://*.image.myqcloud.com https://*.file.myqcloud.com https://*.myqcloud.com data: blob:"
-      : "img-src 'self' https://*.twimg.com https://*.x.com https://*.twitter.com data: blob:";
+      : target === "xiaoyuzhou"
+        ? "img-src 'self' https: data: blob:"
+        : "img-src 'self' https://*.twimg.com https://*.x.com https://*.twitter.com data: blob:";
   const mediaSrc =
     target === "weread"
       ? "media-src 'none'"
-      : "media-src 'self' https://*.twimg.com https://*.x.com blob:";
+      : target === "xiaoyuzhou"
+        ? "media-src 'self' https: blob:"
+        : "media-src 'self' https://*.twimg.com https://*.x.com blob:";
 
   return [
     "default-src 'self'",

@@ -3,7 +3,7 @@ import * as path from "path";
 import * as crypto from "crypto";
 
 export type DesktopTheme = "dark" | "light";
-export type DesktopAppId = "weread" | "x";
+export type DesktopAppId = "weread" | "xiaoyuzhou" | "x";
 
 export interface WindowBounds {
   x?: number;
@@ -21,6 +21,7 @@ export interface DesktopPreferences {
   windowBounds: WindowBounds;
   scrollPositions: {
     weread: number;
+    xiaoyuzhou: number;
     x: number;
   };
 }
@@ -29,11 +30,29 @@ export interface StoredCredentials {
   wereadCookie?: string;
   xCookie?: string;
   xAuthorization?: string;
+  xiaoyuzhouAccessToken?: string;
+  xiaoyuzhouRefreshToken?: string;
+  xiaoyuzhouUserInfo?: string;
+  xiaoyuzhouDeviceId?: string;
+}
+
+export interface XiaoyuzhouUserSummary {
+  uid: string;
+  nickname: string;
+  avatar?: string;
+}
+
+export interface XiaoyuzhouAuthState {
+  credential: { accessToken: string; refreshToken: string } | null;
+  userInfo: XiaoyuzhouUserSummary | null;
+  deviceId: string | null;
 }
 
 export interface AuthStatus {
   weread: boolean;
+  xiaoyuzhou: boolean;
   x: boolean;
+  xiaoyuzhouNickname?: string;
 }
 
 export interface CipherAdapter {
@@ -136,6 +155,29 @@ export function validateXCredential(
   return { ok: true };
 }
 
+export function validateXiaoyuzhouToken(token: string, label: string): { ok: boolean; error?: string } {
+  const trimmed = token.trim();
+  if (!trimmed || CONTROL_CHAR_RE.test(trimmed)) {
+    return { ok: false, error: `${label}格式无效，不能为空或包含换行、空字符` };
+  }
+  return { ok: true };
+}
+
+export function parseXiaoyuzhouUserInfo(raw: string | undefined): XiaoyuzhouUserSummary | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object") return null;
+    const uid = typeof parsed.uid === "string" ? parsed.uid.trim() : "";
+    const nickname = typeof parsed.nickname === "string" ? parsed.nickname.trim() : "";
+    if (!uid || !nickname) return null;
+    const avatar = typeof parsed.avatar === "string" ? parsed.avatar.trim() : "";
+    return avatar ? { uid, nickname, avatar } : { uid, nickname };
+  } catch {
+    return null;
+  }
+}
+
 const DEFAULT_PREFERENCES: DesktopPreferences = {
   theme: "dark",
   activeApp: "weread",
@@ -148,6 +190,7 @@ const DEFAULT_PREFERENCES: DesktopPreferences = {
   },
   scrollPositions: {
     weread: 0,
+    xiaoyuzhou: 0,
     x: 0,
   },
 };
@@ -190,7 +233,8 @@ export function sanitizePreferences(raw: unknown): DesktopPreferences {
 
   return {
     theme: obj.theme === "light" ? "light" : "dark",
-    activeApp: obj.activeApp === "x" ? "x" : "weread",
+    activeApp:
+      obj.activeApp === "x" || obj.activeApp === "xiaoyuzhou" ? obj.activeApp : "weread",
     showImg: typeof obj.showImg === "boolean" ? obj.showImg : DEFAULT_PREFERENCES.showImg,
     fontSize: clampNumber(obj.fontSize, 12, 24, DEFAULT_PREFERENCES.fontSize),
     alwaysOnTop: typeof obj.alwaysOnTop === "boolean" ? obj.alwaysOnTop : false,
@@ -202,6 +246,7 @@ export function sanitizePreferences(raw: unknown): DesktopPreferences {
     },
     scrollPositions: {
       weread: clampNumber(scrollRaw.weread, 0, 1000000, 0),
+      xiaoyuzhou: clampNumber(scrollRaw.xiaoyuzhou, 0, 1000000, 0),
       x: clampNumber(scrollRaw.x, 0, 1000000, 0),
     },
   };
@@ -224,7 +269,15 @@ function parseCredentialRecord(parsed: unknown): StoredCredentials | null {
     return null;
   }
   const record = parsed as Record<string, unknown>;
-  const allowedKeys = new Set(["wereadCookie", "xCookie", "xAuthorization"]);
+  const allowedKeys = new Set([
+    "wereadCookie",
+    "xCookie",
+    "xAuthorization",
+    "xiaoyuzhouAccessToken",
+    "xiaoyuzhouRefreshToken",
+    "xiaoyuzhouUserInfo",
+    "xiaoyuzhouDeviceId",
+  ]);
   for (const [k, v] of Object.entries(record)) {
     if (!allowedKeys.has(k)) return null;
     if (v !== undefined && typeof v !== "string") return null;
@@ -234,6 +287,18 @@ function parseCredentialRecord(parsed: unknown): StoredCredentials | null {
     xCookie: typeof record.xCookie === "string" ? record.xCookie.trim() || undefined : undefined,
     xAuthorization:
       typeof record.xAuthorization === "string" ? record.xAuthorization.trim() || undefined : undefined,
+    xiaoyuzhouAccessToken:
+      typeof record.xiaoyuzhouAccessToken === "string"
+        ? record.xiaoyuzhouAccessToken.trim() || undefined
+        : undefined,
+    xiaoyuzhouRefreshToken:
+      typeof record.xiaoyuzhouRefreshToken === "string"
+        ? record.xiaoyuzhouRefreshToken.trim() || undefined
+        : undefined,
+    xiaoyuzhouUserInfo:
+      typeof record.xiaoyuzhouUserInfo === "string" ? record.xiaoyuzhouUserInfo.trim() || undefined : undefined,
+    xiaoyuzhouDeviceId:
+      typeof record.xiaoyuzhouDeviceId === "string" ? record.xiaoyuzhouDeviceId.trim() || undefined : undefined,
   };
 }
 
@@ -425,10 +490,83 @@ export class DesktopStore {
     });
   }
 
+  public getXiaoyuzhouAuthState(): XiaoyuzhouAuthState {
+    const accessToken = this.creds.xiaoyuzhouAccessToken || "";
+    const refreshToken = this.creds.xiaoyuzhouRefreshToken || "";
+    if (!accessToken || !refreshToken) {
+      return {
+        credential: null,
+        userInfo: null,
+        deviceId: this.creds.xiaoyuzhouDeviceId || null,
+      };
+    }
+    return {
+      credential: { accessToken, refreshToken },
+      userInfo: parseXiaoyuzhouUserInfo(this.creds.xiaoyuzhouUserInfo),
+      deviceId: this.creds.xiaoyuzhouDeviceId || null,
+    };
+  }
+
+  public setXiaoyuzhouAuthState(
+    credential: { accessToken: string; refreshToken: string },
+    userInfo: XiaoyuzhouUserSummary | null,
+    deviceId?: string,
+  ) {
+    const accessCheck = validateXiaoyuzhouToken(credential.accessToken, "小宇宙 Access Token ");
+    if (!accessCheck.ok) {
+      throw new Error(accessCheck.error || "小宇宙凭据无效");
+    }
+    const refreshCheck = validateXiaoyuzhouToken(credential.refreshToken, "小宇宙 Refresh Token ");
+    if (!refreshCheck.ok) {
+      throw new Error(refreshCheck.error || "小宇宙凭据无效");
+    }
+    const normalizedDeviceId = typeof deviceId === "string" ? deviceId.trim() : "";
+    if (normalizedDeviceId && CONTROL_CHAR_RE.test(normalizedDeviceId)) {
+      throw new Error("小宇宙设备标识格式无效，不能包含换行或非法字符");
+    }
+    const serializedUserInfo = userInfo
+      ? JSON.stringify({
+          uid: userInfo.uid,
+          nickname: userInfo.nickname,
+          ...(userInfo.avatar ? { avatar: userInfo.avatar } : {}),
+        })
+      : "";
+    if (serializedUserInfo && CONTROL_CHAR_RE.test(serializedUserInfo)) {
+      throw new Error("小宇宙用户信息格式无效，不能包含换行或非法字符");
+    }
+    this.commitCredentials((draft) => {
+      draft.xiaoyuzhouAccessToken = credential.accessToken.trim();
+      draft.xiaoyuzhouRefreshToken = credential.refreshToken.trim();
+      if (serializedUserInfo) {
+        draft.xiaoyuzhouUserInfo = serializedUserInfo;
+      } else {
+        delete draft.xiaoyuzhouUserInfo;
+      }
+      if (normalizedDeviceId) {
+        draft.xiaoyuzhouDeviceId = normalizedDeviceId;
+      } else {
+        delete draft.xiaoyuzhouDeviceId;
+      }
+    });
+  }
+
+  public clearXiaoyuzhouCredential() {
+    this.commitCredentials((draft) => {
+      delete draft.xiaoyuzhouAccessToken;
+      delete draft.xiaoyuzhouRefreshToken;
+      delete draft.xiaoyuzhouUserInfo;
+      delete draft.xiaoyuzhouDeviceId;
+    });
+  }
+
   public getAuthStatus(): AuthStatus {
+    const xiaoyuzhou = Boolean(this.creds.xiaoyuzhouAccessToken && this.creds.xiaoyuzhouRefreshToken);
+    const nickname = parseXiaoyuzhouUserInfo(this.creds.xiaoyuzhouUserInfo)?.nickname;
     return {
       weread: Boolean(this.creds.wereadCookie),
+      xiaoyuzhou,
       x: Boolean(this.creds.xCookie && this.creds.xAuthorization),
+      ...(xiaoyuzhou && nickname ? { xiaoyuzhouNickname: nickname } : {}),
     };
   }
 

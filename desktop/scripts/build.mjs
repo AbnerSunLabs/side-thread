@@ -26,9 +26,13 @@ async function run() {
   fs.mkdirSync(distDir, { recursive: true });
 
   const wereadDist = path.join(repoRoot, "weread", "dist");
+  const xiaoyuzhouDist = path.join(repoRoot, "xiaoyuzhou", "dist");
   const xDist = path.join(repoRoot, "x", "dist");
   if (!fs.existsSync(path.join(wereadDist, "index.html"))) {
     throw new Error("未找到 weread/dist/index.html，请先构建 weread 前端");
+  }
+  if (!fs.existsSync(path.join(xiaoyuzhouDist, "index.html"))) {
+    throw new Error("未找到 xiaoyuzhou/dist/index.html，请先构建 xiaoyuzhou 前端");
   }
   if (!fs.existsSync(path.join(xDist, "index.html"))) {
     throw new Error("未找到 x/dist/index.html，请先构建 x 前端");
@@ -42,7 +46,7 @@ async function run() {
     platform: "node",
     format: "cjs",
     target: "node22",
-    external: ["electron", "vscode", "bufferutil", "utf-8-validate"],
+    external: ["electron", "bufferutil", "utf-8-validate"],
     sourcemap: false,
     minify: false,
   });
@@ -69,6 +73,7 @@ async function run() {
 
   copyDir(path.join(desktopDir, "src/shell"), path.join(distDir, "shell"));
   copyDir(wereadDist, path.join(distDir, "webviews/weread"));
+  copyDir(xiaoyuzhouDist, path.join(distDir, "webviews/xiaoyuzhou"));
   copyDir(xDist, path.join(distDir, "webviews/x"));
 
   console.log("[TouchFish] 桌面端构建完成:", distDir);

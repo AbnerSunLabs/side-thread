@@ -66,15 +66,12 @@ const LoginModal: React.FC<LoginModalProps> = ({ open, onClose }) => {
       });
 
       if (result.code === 0 && result.data?.userInfo) {
-        // 后台直接封装了 credential 和 userInfo 给前端
+        // 真实 token 仅保存在主进程钥匙串中，前端只保留展示用用户信息
         login({
           nickname: result.data.userInfo.nickname,
           avatar: result.data.userInfo.avatar,
           uid: result.data.userInfo.uid,
-          token: result.data.credential.accessToken, // 保存认证token以供请求使用
-          // 为兼容原 qq 音乐部分验证字段提供备用口
           musicid: result.data.userInfo.uid,
-          musickey: result.data.credential.accessToken || "dummy_key"
         } as any);
         message.success("登录成功");
         onClose();

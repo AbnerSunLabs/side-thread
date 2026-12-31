@@ -6,17 +6,17 @@ const X_BASE_URL = "https://x.com";
 
 // 默认 Query ID，会被 X 定期轮换。如果 404，需要从浏览器 DevTools 抓取最新值。
 // @operation: HomeTimeline
-export let X_HOME_TIMELINE_QUERY_ID = "3b9_7tltt0hJRef-xm_3sw";
+export const X_HOME_TIMELINE_QUERY_ID = "3b9_7tltt0hJRef-xm_3sw";
 // @operation: TweetDetail
-export let X_TWEET_DETAIL_QUERY_ID = "559hs_YZNV4IgA3Z6zIIuw";
+export const X_TWEET_DETAIL_QUERY_ID = "559hs_YZNV4IgA3Z6zIIuw";
 // @operation: SearchTimeline
-export let X_SEARCH_TIMELINE_QUERY_ID = "BGd0T_j7oVwlW5U79tO_0A";
+export const X_SEARCH_TIMELINE_QUERY_ID = "BGd0T_j7oVwlW5U79tO_0A";
 // @operation: UserByScreenName
-export let X_USER_BY_SCREEN_NAME_QUERY_ID = "Gb-d6r0vxPOADdG62OEBpQ";
+export const X_USER_BY_SCREEN_NAME_QUERY_ID = "Gb-d6r0vxPOADdG62OEBpQ";
 // @operation: UserTweets
-export let X_USER_TWEETS_QUERY_ID = "eoJ5zbv51Z_KVl81v9PmLQ";
+export const X_USER_TWEETS_QUERY_ID = "eoJ5zbv51Z_KVl81v9PmLQ";
 // @operation: CreateTweet
-export let X_CREATE_TWEET_QUERY_ID = "wUgPBh9hEKhMMGlg8uDuFw";
+export const X_CREATE_TWEET_QUERY_ID = "wUgPBh9hEKhMMGlg8uDuFw";
 // @operation: HomeLatestTimeline
 export const X_HOME_LATEST_TIMELINE_QUERY_ID = "m1G65W9TS1-g-AllrKKYDQ";
 // @operation: FavoriteTweet
@@ -24,39 +24,14 @@ export const X_FAVORITE_TWEET_QUERY_ID = "lI07N6Otwv1PhnEgXILM7A";
 // @operation: UnfavoriteTweet
 export const X_UNFAVORITE_TWEET_QUERY_ID = "ZYKSe-w7KEslx3JhSIk5LA";
 // @operation: Following
-export let X_FOLLOWING_QUERY_ID = "b8XpwALENnJdFSHchkK6rw";
+export const X_FOLLOWING_QUERY_ID = "b8XpwALENnJdFSHchkK6rw";
 
 /**
- * 从 VS Code 配置中读取自定义 Query ID 以覆盖默认值。
- * 在浏览器 Network 面板搜索 "SearchTimeline" 可抓取最新 ID。
+ * Query ID 以代码常量为准，轮换后用 `pnpm update-x-ids` 更新。
+ * 桌面端不再读取编辑器配置覆盖。
  */
 export function refreshQueryIds() {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const vscode = require("vscode");
-    const config = vscode.workspace.getConfiguration("sidethread");
-    // 规格要求继续读取覆盖逻辑，但不声明设置项；只接受用户级全局值
-    const ids: Record<string, string> | undefined =
-      config.inspect("xQueryIds")?.globalValue;
-    if (ids) {
-      if (isValidXQueryId(ids.homeTimeline))
-        X_HOME_TIMELINE_QUERY_ID = ids.homeTimeline;
-      if (isValidXQueryId(ids.tweetDetail))
-        X_TWEET_DETAIL_QUERY_ID = ids.tweetDetail;
-      if (isValidXQueryId(ids.searchTimeline))
-        X_SEARCH_TIMELINE_QUERY_ID = ids.searchTimeline;
-      if (isValidXQueryId(ids.userByScreenName))
-        X_USER_BY_SCREEN_NAME_QUERY_ID = ids.userByScreenName;
-      if (isValidXQueryId(ids.userTweets))
-        X_USER_TWEETS_QUERY_ID = ids.userTweets;
-      if (isValidXQueryId(ids.createTweet))
-        X_CREATE_TWEET_QUERY_ID = ids.createTweet;
-      if (isValidXQueryId(ids.following))
-        X_FOLLOWING_QUERY_ID = ids.following;
-    }
-  } catch {
-    // 前端环境无 vscode 模块，忽略
-  }
+  // 保留空实现，避免旧调用方在移除 VS Code 配置后失效
 }
 
 export interface XCredential {
@@ -105,9 +80,6 @@ export interface XUserTweetsParams {
 }
 
 type XFeatureFlags = Record<string, boolean>;
-
-type ConfigModule = typeof import("../core/config");
-type VscodeModule = typeof import("vscode");
 
 export const xHttp = axios.create({
   timeout: 30000,
@@ -591,44 +563,6 @@ function buildUserTweetsVariables(params: XUserTweetsParams) {
     withQuickPromoteEligibilityTweetFields: true,
     withVoice: true,
   };
-}
-
-/**
- * 从 cookie 字符串中提取 ct0 值作为 csrfToken
- */
-function extractCt0FromCookie(cookie: string): string | undefined {
-  const match = cookie.match(/(?:^|;\s*)ct0=([^;]+)/);
-  return match?.[1];
-}
-
-export async function getStoredXCredential(): Promise<XCredential | null> {
-  const { getConfigByKey } = (await import("../core/config")) as ConfigModule;
-  const cookie = getConfigByKey("xCookie");
-  if (!cookie) return null;
-
-  // csrfToken 从 cookie 中的 ct0 自动提取
-  const csrfToken = extractCt0FromCookie(cookie);
-  if (!csrfToken) return null;
-
-  const authorization = getConfigByKey("xAuthorization");
-  if (!authorization) return null;
-
-  return { cookie, authorization, csrfToken };
-}
-
-export async function getOrSetXCredential(
-  forcePrompt = false,
-): Promise<XCredential | null> {
-  if (!forcePrompt) {
-    const stored = await getStoredXCredential();
-    if (stored) return stored;
-  }
-
-  const vscode = (await import("vscode")) as VscodeModule;
-  const saved = await vscode.commands.executeCommand("sidethread.setXToken");
-  // 取消重填时不能把旧凭证交回给原请求，否则 401 后会继续用过期账号执行
-  if (!saved) return null;
-  return getStoredXCredential();
 }
 
 export async function getHomeTimeline(

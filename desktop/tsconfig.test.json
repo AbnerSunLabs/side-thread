@@ -12,7 +12,11 @@
     "src/services/chapterSanitizer.ts",
     "src/services/wereadService.ts",
     "src/services/xService.ts",
+    "src/services/xiaoyuzhouService.ts",
     "test/**/*.test.ts",
+    "../src/api/xiaoyuzhou.ts",
+    "../src/api/xiaoyuzhouShared.ts",
+    "../src/api/xiaoyuzhouDiscovery.ts",
     "../types/**/*.ts"
   ]
 }

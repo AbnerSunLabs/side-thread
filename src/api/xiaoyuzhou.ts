@@ -41,7 +41,10 @@ export function getGlobalCredential(): XiaoyuzhouCredential | null {
   return globalCredential;
 }
 
-export type TokenRefreshedHandler = (credential: XiaoyuzhouCredential) => void;
+export type TokenRefreshedHandler = (
+  credential: XiaoyuzhouCredential,
+  previousCredential: XiaoyuzhouCredential,
+) => void;
 let tokenRefreshedHandler: TokenRefreshedHandler | null = null;
 
 export function onTokenRefreshed(handler: TokenRefreshedHandler) {
@@ -98,14 +101,10 @@ async function doRefreshToken(
   credential: XiaoyuzhouCredential,
 ): Promise<XiaoyuzhouCredential | null> {
   try {
-    console.log("[xiaoyuzhou] Refreshing token...", {
-      accessToken: credential.accessToken.slice(0, 20) + "...",
-      refreshToken: credential.refreshToken.slice(0, 20) + "...",
-    });
+    console.log("[xiaoyuzhou] Refreshing token...");
 
     // 使用 refreshToken 生成 deviceId
     const deviceId = getDeviceId(credential.refreshToken);
-    console.log("[xiaoyuzhou] Using deviceId:", deviceId.slice(0, 8) + "...");
 
     const response = await xiaoyuzhouHttp.post(
       `${APP_BASE_URL}/app_auth_tokens.refresh`,
@@ -121,8 +120,6 @@ async function doRefreshToken(
         timeout: 15000,
       },
     );
-
-    console.log("[xiaoyuzhou] Refresh response headers:", response.headers);
 
     const newAuth = extractXiaoyuzhouAuth(
       response.headers as Record<string, string | string[] | undefined>,
@@ -140,7 +137,7 @@ async function doRefreshToken(
       };
       setGlobalCredential(newCredential);
       if (tokenRefreshedHandler) {
-        tokenRefreshedHandler(newCredential);
+        tokenRefreshedHandler(newCredential, credential);
       }
       console.log("[xiaoyuzhou] Token refreshed successfully");
       return newCredential;

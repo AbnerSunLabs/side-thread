@@ -49,7 +49,7 @@ test("DesktopStore encrypts credentials (including percent-encoded X Bearer), cl
     store.setWereadCookie(wereadSecret);
     store.setXCredential(xCookie, xAuth);
 
-    assert.deepEqual(store.getAuthStatus(), { weread: true, x: true });
+    assert.deepEqual(store.getAuthStatus(), { weread: true, xiaoyuzhou: false, x: true });
 
     const encPath = path.join(dir, "credentials.enc");
     const rawDisk = fs.readFileSync(encPath);
@@ -70,9 +70,9 @@ test("DesktopStore encrypts credentials (including percent-encoded X Bearer), cl
 
     // 清除 X 凭据应持久化到磁盘且保留微信读书凭据
     reloaded.clearXCredential();
-    assert.deepEqual(reloaded.getAuthStatus(), { weread: true, x: false });
+    assert.deepEqual(reloaded.getAuthStatus(), { weread: true, xiaoyuzhou: false, x: false });
     const reloadedAfterClear = new DesktopStore(dir, cipher);
-    assert.deepEqual(reloadedAfterClear.getAuthStatus(), { weread: true, x: false });
+    assert.deepEqual(reloadedAfterClear.getAuthStatus(), { weread: true, xiaoyuzhou: false, x: false });
     assert.equal(reloadedAfterClear.getWereadCookie(), wereadSecret);
     assert.equal(reloadedAfterClear.getXRawCredential(), null);
   } finally {
@@ -118,20 +118,20 @@ test("DesktopStore refuses plaintext save when unavailable, blocks zero-byte/cor
     };
     const store = new DesktopStore(dir, recoveringCipher);
     assert.equal(store.hasCredentialLoadError(), true);
-    assert.deepEqual(store.getAuthStatus(), { weread: false, x: false });
+    assert.deepEqual(store.getAuthStatus(), { weread: false, xiaoyuzhou: false, x: false });
 
     available = true;
     assert.throws(
       () => store.setXCredential("auth_token=a; ct0=c", "Bearer AAAAAAAAAAAAAAAAAAAA"),
       /write fail/,
     );
-    assert.deepEqual(store.getAuthStatus(), { weread: false, x: false });
+    assert.deepEqual(store.getAuthStatus(), { weread: false, xiaoyuzhou: false, x: false });
     assert.equal(store.hasCredentialLoadError(), true);
 
     // 写盘恢复成功后，原有微信读书凭据与新 X 凭据均被完整保留
     failEncrypt = false;
     store.setXCredential("auth_token=a; ct0=c", "Bearer AAAAAAAAAAAAAAAAAAAA");
-    assert.deepEqual(store.getAuthStatus(), { weread: true, x: true });
+    assert.deepEqual(store.getAuthStatus(), { weread: true, xiaoyuzhou: false, x: true });
     assert.equal(store.getWereadCookie(), "wr_vid=1; wr_skey=existing");
     assert.equal(store.hasCredentialLoadError(), false);
 
@@ -139,7 +139,7 @@ test("DesktopStore refuses plaintext save when unavailable, blocks zero-byte/cor
     failEncrypt = true;
     assert.throws(() => store.clearWereadCredential(), /write fail/);
     assert.equal(store.getWereadCookie(), "wr_vid=1; wr_skey=existing");
-    assert.deepEqual(store.getAuthStatus(), { weread: true, x: true });
+    assert.deepEqual(store.getAuthStatus(), { weread: true, xiaoyuzhou: false, x: true });
 
     // 5. 残缺凭据或非法字符校验且不替换已有有效凭据
     failEncrypt = false;
@@ -200,4 +200,53 @@ test("parseCurlForXCredential and normalization helpers handle cURL and raw head
     validateXCredential("Cookie: auth_token=a; ct0=c", "AAAAAAAAAAAAAAAAAAAA%3D1234").ok,
     true,
   );
+});
+
+test("DesktopStore encrypts xiaoyuzhou credentials, rejects control chars, and persists activeApp/scroll", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "touchfish-xyz-"));
+  try {
+    const cipher = createTestCipher(true);
+    const store = new DesktopStore(dir, cipher);
+    store.setXiaoyuzhouAuthState(
+      { accessToken: "xyz-access-secret", refreshToken: "xyz-refresh-secret" },
+      { uid: "uid-1", nickname: "小宇宙用户", avatar: "https://example.com/a.png" },
+      "DEVICE-1",
+    );
+    assert.equal(store.getAuthStatus().xiaoyuzhou, true);
+    assert.equal(store.getAuthStatus().xiaoyuzhouNickname, "小宇宙用户");
+
+    const rawDisk = fs.readFileSync(path.join(dir, "credentials.enc")).toString("utf8");
+    assert.equal(rawDisk.includes("xyz-access-secret"), false);
+    assert.equal(rawDisk.includes("xyz-refresh-secret"), false);
+
+    const reloaded = new DesktopStore(dir, cipher);
+    assert.deepEqual(reloaded.getXiaoyuzhouAuthState().credential, {
+      accessToken: "xyz-access-secret",
+      refreshToken: "xyz-refresh-secret",
+    });
+    assert.equal(reloaded.getXiaoyuzhouAuthState().userInfo?.nickname, "小宇宙用户");
+
+    assert.throws(
+      () =>
+        reloaded.setXiaoyuzhouAuthState(
+          { accessToken: "bad\n token", refreshToken: "refresh" },
+          null,
+        ),
+      /格式无效/,
+    );
+    assert.equal(reloaded.getXiaoyuzhouAuthState().credential?.accessToken, "xyz-access-secret");
+
+    reloaded.clearXiaoyuzhouCredential();
+    assert.equal(reloaded.getAuthStatus().xiaoyuzhou, false);
+    assert.equal(new DesktopStore(dir, cipher).getXiaoyuzhouAuthState().credential, null);
+
+    const prefs = reloaded.updatePreferences({
+      activeApp: "xiaoyuzhou",
+      scrollPositions: { weread: 0, xiaoyuzhou: 240, x: 0 },
+    });
+    assert.equal(prefs.activeApp, "xiaoyuzhou");
+    assert.equal(prefs.scrollPositions.xiaoyuzhou, 240);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

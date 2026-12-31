@@ -48,6 +48,7 @@ import { useRequest } from "./hooks/useRequest";
 import { useFontSizeStore } from "./store/fontSize";
 import { usePlayerStore } from "./store/player";
 import { useUserStore } from "./store/user";
+import { vscode } from "./utils/vscode";
 
 
 
@@ -141,6 +142,42 @@ function App() {
 
     window.addEventListener("message", handleCommand);
     return () => window.removeEventListener("message", handleCommand);
+  }, []);
+
+  useEffect(() => {
+    const getScrollNode = () =>
+      document.querySelector(".ant-tabs-tabpane-active") as HTMLElement | null;
+
+    const handleScroll = () => {
+      const node = getScrollNode();
+      if (!node) return;
+      vscode.postMessage({
+        command: "XIAOYUZHOU_SAVE_SCROLL_POSITION",
+        payload: node.scrollTop,
+      });
+    };
+
+    let timer: number | undefined;
+    const onScroll = () => {
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(handleScroll, 400);
+    };
+
+    const handleRestore = (event: MessageEvent) => {
+      if (event.data?.command !== "XIAOYUZHOU_RESTORE_SCROLL_POSITION") return;
+      const node = getScrollNode();
+      if (node && typeof event.data.payload === "number") {
+        node.scrollTop = event.data.payload;
+      }
+    };
+
+    document.addEventListener("scroll", onScroll, true);
+    window.addEventListener("message", handleRestore);
+    return () => {
+      document.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("message", handleRestore);
+      if (timer) window.clearTimeout(timer);
+    };
   }, []);
 
 

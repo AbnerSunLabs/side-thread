@@ -10,7 +10,7 @@
     /* Additional Checks Enabled */
     "noImplicitReturns": true /* Ensure all functions return on every path */,
     "noFallthroughCasesInSwitch": true /* Prevent unintended fallthrough */,
-    "outDir": "./dist"
+    "outDir": "./out"
     // 保守起见暂不启用 noUnusedParameters，后续逐步清理后再打开
   },
   "include": ["src/**/*.ts"],
